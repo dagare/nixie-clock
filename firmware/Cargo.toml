@@ -1,0 +1,42 @@
+[package]
+name = "nixie-firmware"
+version = "1.7.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+nixie-core = { path = "../core", features = ["defmt"] }
+
+embassy-executor = { version = "0.10", default-features = false, features = ["platform-cortex-m", "executor-thread", "executor-interrupt", "defmt"] }
+embassy-time = { version = "0.5", default-features = false, features = ["defmt", "defmt-timestamp-uptime"] }
+embassy-nrf = { version = "0.11", default-features = false, features = ["nrf52840", "defmt", "time-driver-rtc1", "gpiote", "unstable-pac", "rt"] }
+embassy-sync = { version = "0.8", features = ["defmt"] }
+embassy-futures = "0.1.1"
+embassy-embedded-hal = { version = "0.6", default-features = false }
+embedded-hal-async = "1.0"
+
+nrf-sdc = { version = "0.4", default-features = false, features = ["defmt", "peripheral", "nrf52840"] }
+nrf-mpsl = { version = "0.4", default-features = false, features = ["defmt", "critical-section-impl"] }
+bt-hci = { version = "0.10", default-features = false }
+trouble-host = { version = "0.8", default-features = false, features = ["derive", "gatt", "peripheral", "security", "default-packet-pool", "defmt"] }
+
+defmt = "1.0"
+defmt-rtt = "1.0"
+panic-probe = { version = "1.0", features = ["print-defmt"] }
+cortex-m = { version = "0.7.6" }
+cortex-m-rt = "0.7.0"
+static_cell = "2"
+embassy-boot = { version = "0.7", default-features = false }
+embassy-boot-nrf = { version = "0.12", default-features = false }
+embedded-storage-async = "0.4"
+
+[profile.release]
+debug = 2
+lto = true
+opt-level = "s"
+
+[features]
+default = ["boot"]
+# Lenk for embassy-boot-bootloaderen (firmware/boot). Uten denne lenkes appen
+# fra 0x0 for programmering direkte via SWD (cargo run --no-default-features).
+boot = []

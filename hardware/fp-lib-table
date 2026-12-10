@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "nixie")(type "KiCad")(uri "${KIPRJMOD}/nixie.pretty")(options "")(descr "Egne fotavtrykk: IN-14"))
+)

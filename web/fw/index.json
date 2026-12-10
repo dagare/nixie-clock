@@ -1,0 +1,58 @@
+[
+  {
+    "version": "1.7",
+    "file": "nixie-firmware-1.7.bin",
+    "size": 282200,
+    "crc32": "c9973833",
+    "date": "2026-12-04",
+    "notes": "Same as 1.6 (faster update), plus an Easter egg"
+  },
+  {
+    "version": "1.6",
+    "file": "nixie-firmware-1.6.bin",
+    "size": 280840,
+    "crc32": "ca32056a",
+    "date": "2026-12-04",
+    "notes": "Faster update: flash is erased in advance and written a whole page at a time"
+  },
+  {
+    "version": "1.5",
+    "file": "nixie-firmware-1.5.bin",
+    "size": 278912,
+    "crc32": "957a6323",
+    "date": "2026-12-03",
+    "notes": "Much faster update over Bluetooth: several chunks at a time without waiting for a reply to each"
+  },
+  {
+    "version": "1.4",
+    "file": "nixie-firmware-1.4.bin",
+    "size": 278264,
+    "crc32": "e3292d49",
+    "date": "2026-12-03",
+    "notes": "Easier to read date display: 0000 between date and year, and calmer scrolling"
+  },
+  {
+    "version": "1.3",
+    "file": "nixie-firmware-1.3.bin",
+    "size": 278248,
+    "crc32": "4aeae4d8",
+    "date": "2026-12-03",
+    "notes": "Faster update over Bluetooth: 240-byte chunks, long radio packets, 2M PHY and a short connection interval"
+  },
+  {
+    "version": "1.2",
+    "file": "nixie-firmware-1.2.bin",
+    "size": 271664,
+    "crc32": "c35da89d",
+    "date": "2026-12-03",
+    "notes": "Date display: DD.MM and year with a scrolling effect, periodically or on demand"
+  },
+  {
+    "version": "1.1",
+    "file": "nixie-firmware-1.1.bin",
+    "size": 271312,
+    "crc32": "96f2b60e",
+    "date": "2026-12-02",
+    "notes": "Time zone and daylight saving time (Oslo), iPhone time via CTS, name Nixie-XXXX, nightly ACP cycle, and a button to start it"
+  }
+]

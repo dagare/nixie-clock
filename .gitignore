@@ -1,0 +1,4 @@
+.claude/settings.local.json
+target/
+__pycache__/
+hardware/.history/

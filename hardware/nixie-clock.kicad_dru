@@ -1,0 +1,12 @@
+(version 1)
+# GND-padene på J1 skjerm, J2 og C16 er omringet av spor, så termisk avlastning får bare én
+# eike på noen lag. De er i tillegg koblet med spor, så én eike holder. Det samme gjelder pinne 19
+# på TPIC6B595-ene (U10–U15): den står mellom SER OUT og et katodespor, og brikkens GND går også
+# gjennom pinne 10 og 11, som har egne via-er. U5 (MCP4017, SC-70-6) har GND på pad 2 og 5, som står
+# mellom signalpads; de har hver sin forbindelse til GND-flaten, så én eike holder.
+# Kobber–kant er 0,4 mm i kortoppsettet: JLC krever 0,3 mm, og J1s egne pads står 0,42 mm
+# fra J1s eget NPTH-hull. Merk: i KiCad 9.0.8 slutter regelen under å virke hvis fila også
+# har en edge_clearance-regel.
+(rule "GND-eiker J1/J2/C16/RV1/TPIC/U5"
+  (condition "A.memberOfFootprint('J1') || B.memberOfFootprint('J1') || A.memberOfFootprint('J2') || B.memberOfFootprint('J2') || A.memberOfFootprint('C16') || B.memberOfFootprint('C16') || A.memberOfFootprint('RV1') || B.memberOfFootprint('RV1') || A.memberOfFootprint('U1?') || B.memberOfFootprint('U1?') || A.memberOfFootprint('U5') || B.memberOfFootprint('U5')")
+  (constraint min_resolved_spokes 1))

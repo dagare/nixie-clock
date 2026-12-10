@@ -1,0 +1,56 @@
+@startuml block-diagram
+' Block diagram of the nixie clock. Render with:
+'   java -jar plantuml.jar -tpng docs/diagrams/block-diagram.puml -o ../images
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #444444
+skinparam rectangle {
+  BorderColor #555555
+}
+left to right direction
+
+rectangle "USB-C" as usb #E8E8E8
+rectangle "STUSB4500\nPD sink, 12–20 V" as pd #DDEBF7
+rectangle "VBUS\n12–20 V" as vbus #FFF2CC
+
+rectangle "LDO 3.3 V\nHT7533-1" as ldo33 #E2EFDA
+rectangle "LDO 5 V\n78L05" as ldo5 #E2EFDA
+rectangle "Boost 170 V\nLT3757" as boost #F8CBAD
+rectangle "Divider\n100k / 10k" as vdiv #E8E8E8
+
+rectangle "nRF52840\n(E73 module)" as mcu #DDEBF7
+rectangle "RV-3032 RTC\n+ supercap" as rtc #DDEBF7
+rectangle "CD40109B\nlevel shifter" as ls #DDEBF7
+rectangle "6 × TPIC6B595\ncathode drivers" as drv #DDEBF7
+rectangle "4 × IN-14" as tubes #FCE4D6
+rectangle "Anode resistors\n14.7 kΩ" as ra #F8CBAD
+
+usb --> pd
+pd --> vbus
+vbus --> ldo33
+vbus --> ldo5
+vbus --> boost
+vbus --> vdiv
+
+ldo33 ..> mcu : 3.3 V (also RTC, I2C)
+
+ldo5 ..> ls : 5 V
+ldo5 ..> drv : 5 V
+
+vdiv --> mcu : AIN0
+boost --> ra : 170 V
+ra --> tubes : anodes
+boost --> mcu : 170V FEEDBACK\n(AIN1)
+mcu --> boost : HV_EN, HV_PWM
+
+mcu --> ls : SCK, DIN, LE, BL
+ls --> drv : 5 V logic
+drv --> tubes : cathodes
+
+mcu <--> rtc : I2C
+mcu <--> pd : I2C, ALERT
+usb <--> mcu : USB D+/D− (DFU)
+@enduml

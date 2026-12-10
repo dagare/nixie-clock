@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nixie clock</title>
+<meta name="description" content="Set the time and settings on the nixie clock over Bluetooth.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#e6e9ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#181825" media="(prefers-color-scheme: dark)">
+<style>
+  /* Catppuccin (https://catppuccin.com/palette): Latte when the system is light, Mocha when it is dark.
+     The tube display always uses Mocha, like a real nixie behind dark glass. */
+  :root {
+    --bg: #e6e9ef;           /* Latte mantle */
+    --panel: #eff1f5;        /* base */
+    --text: #4c4f69;         /* text */
+    --muted: #6c6f85;        /* subtext0 */
+    --line: #ccd0da;         /* surface0 */
+    --accent: #fe640b;       /* peach */
+    --on-accent: #eff1f5;
+    --knob: #eff1f5;
+    --ok: #40a02b;           /* green */
+    --warn: color-mix(in srgb, #df8e1d 70%, #4c4f69);  /* yellow, darkened to stay readable */
+    --bad: #d20f39;          /* red */
+    --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--panel));
+    --ok-soft: color-mix(in srgb, var(--ok) 16%, var(--panel));
+    --warn-soft: color-mix(in srgb, #df8e1d 20%, var(--panel));
+    --bad-soft: color-mix(in srgb, var(--bad) 14%, var(--panel));
+    --tube: #fab387;         /* Mocha peach */
+    --tube-rgb: 250, 179, 135;
+    --tube-glow: rgba(var(--tube-rgb), .55);
+    --tube-bg: #11111b;      /* Mocha crust */
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #181825;         /* Mocha mantle */
+      --panel: #1e1e2e;      /* base */
+      --text: #cdd6f4;       /* text */
+      --muted: #a6adc8;      /* subtext0 */
+      --line: #313244;       /* surface0 */
+      --accent: #fab387;     /* peach */
+      --on-accent: #1e1e2e;
+      --knob: #cdd6f4;
+      --ok: #a6e3a1;         /* green */
+      --warn: #f9e2af;       /* yellow */
+      --bad: #f38ba8;        /* red */
+      --warn-soft: color-mix(in srgb, var(--warn) 14%, var(--panel));
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #181825; --panel: #1e1e2e; --text: #cdd6f4; --muted: #a6adc8; --line: #313244;
+    --accent: #fab387; --on-accent: #1e1e2e; --knob: #cdd6f4;
+    --ok: #a6e3a1; --warn: #f9e2af; --bad: #f38ba8;
+    --warn-soft: color-mix(in srgb, var(--warn) 14%, var(--panel));
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1.5rem; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 1rem; margin: 0 0 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-top: 16px; }
+  button {
+    font: inherit; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer;
+    background: var(--accent); color: var(--on-accent); font-weight: 600;
+  }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button.link { background: none; border: none; padding: 10px 0 0; color: var(--muted); font-size: .9rem; text-decoration: underline; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .row > label:not(.switch) { flex: 1; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; background: var(--line); color: var(--muted); }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .pill.on { background: var(--accent-soft); color: var(--accent); }
+
+  .tubes {
+    display: flex; justify-content: center; gap: 10px; padding: 22px 10px; border-radius: var(--radius);
+    background: var(--tube-bg); margin-top: 16px;
+  }
+  .tube {
+    width: 64px; height: 96px; border-radius: 30px 30px 10px 10px;
+    border: 1px solid rgba(255,255,255,.08);
+    background: radial-gradient(ellipse at 50% 40%, rgba(var(--tube-rgb), .10), transparent 70%);
+    display: grid; place-items: center;
+    font: 300 64px/1 "Helvetica Neue", Arial, sans-serif; color: var(--tube);
+    text-shadow: 0 0 6px var(--tube-glow), 0 0 18px var(--tube-glow);
+  }
+  .tube.gap { margin-right: 10px; }
+  .tube.off { color: rgba(var(--tube-rgb), .08); text-shadow: none; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .stat .label { font-size: .8rem; color: var(--muted); }
+  .stat .value { font-size: 1.6rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat .sub { font-size: .85rem; color: var(--muted); }
+  .pdos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .pdo { border: 1px solid var(--line); border-radius: 8px; padding: 3px 9px; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pdo.have { color: var(--text); border-color: var(--muted); }
+  .pdo.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .pdo.missing { text-decoration: line-through; opacity: .55; }
+
+  .banner { border-radius: 12px; padding: 12px 14px; margin-top: 16px; }
+  .banner.bad { background: var(--bad-soft); color: var(--bad); }
+  .banner.warn { background: var(--warn-soft); color: var(--warn); }
+  .banner.ok { background: var(--ok-soft); color: var(--ok); }
+  [hidden] { display: none !important; }
+
+  input[type=range] { width: 180px; accent-color: var(--accent); }
+  input[type=time], select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  .switch { position: relative; width: 46px; height: 28px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: var(--line); border-radius: 999px; transition: .15s; cursor: pointer; }
+  .switch span::before { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; background: var(--knob); border-radius: 50%; transition: .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::before { transform: translateX(18px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .num { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+  /* Stepper: − number + and presets */
+  .row:has(.ctl) { flex-wrap: wrap; }
+  .row:has(.ctl) > div:first-child { flex: 1 1 260px; }
+  .ctl { flex: 0 1 auto; margin-left: auto; }
+  .stepper { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; }
+  .stepper button { padding: 8px 0; min-width: 44px; background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .stepper button:active { background: var(--accent-soft); }
+  .stepper input[type=number] {
+    font-family: inherit; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; width: 4.2em; text-align: center;
+    padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-top: 8px; }
+  .presets button { padding: 5px 11px; font-size: .9rem; background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .presets button.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .ctl { display: flex; flex-direction: column; align-items: flex-end; }
+  @media (max-width: 400px) { .stepper button { min-width: 38px; } .stepper input[type=number] { width: 3.6em; } }
+  .unit { color: var(--muted); font-size: .9rem; }
+  /* Manual control */
+  .mtubes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+  .mtube { border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .mtube h3 { margin: 0 0 8px; font-size: .9rem; color: var(--muted); }
+  .digits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .digits button, .dps button { padding: 8px 0; background: transparent; color: var(--text); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .digits button.active, .dps button.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .digits button.offbtn { grid-column: span 2; font-size: .85rem; }
+  .dps { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
+  .dps button { font-size: .8rem; }
+  .mactions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .mactions button { padding: 7px 12px; font-size: .9rem; }
+  @media (max-width: 560px) { .mtubes { grid-template-columns: repeat(2, 1fr); } }
+  #tz { max-width: 58%; min-width: 0; text-overflow: ellipsis; }
+  #log { font: 12px/1.4 ui-monospace, Menlo, monospace; color: var(--muted); white-space: pre-wrap; max-height: 160px; overflow: auto; margin: 0; }
+
+  @media (max-width: 480px) {
+    .tube { width: 52px; height: 80px; font-size: 52px; }
+    .tubes { gap: 6px; }
+    .tube.gap { margin-right: 4px; }
+    input[type=range] { width: 120px; }
+  }
+  /* Disconnected: everything grey and one big button over the whole page */
+  body.offline main { filter: grayscale(1); opacity: .4; pointer-events: none; user-select: none; }
+  #bigConnect { display: none; }
+  body.offline #bigConnect {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    position: fixed; inset: 0; z-index: 10; width: 100%; border: 0; border-radius: 0; padding: 16px;
+    background: color-mix(in srgb, var(--bg) 35%, transparent); color: var(--text); cursor: pointer; font: inherit;
+  }
+  #bigConnect .big {
+    background: var(--accent); color: var(--on-accent); font-size: 1.6rem; font-weight: 700;
+    padding: 28px 48px; border-radius: 999px; box-shadow: 0 10px 40px rgba(0,0,0,.35);
+  }
+  #bigConnect:hover .big { filter: brightness(1.08); }
+  #bigConnect:focus-visible .big { outline: 3px solid var(--text); outline-offset: 4px; }
+  #bigConnect .sub { font-size: 1rem; max-width: 26em; text-align: center; background: var(--panel);
+    padding: 6px 14px; border-radius: 10px; }
+  #bigConnect .sub:empty { display: none; }
+  #bigConnect:disabled { cursor: default; }
+  #bigConnect:disabled .big { background: var(--muted); }
+</style>
+</head>
+<body class="offline">
+<button id="bigConnect" type="button" aria-label="Connect to the clock">
+  <span class="big">Connect to the clock</span>
+  <span class="sub" id="bigSub"></span>
+</button>
+<main>
+  <header>
+    <h1>Nixie clock</h1>
+    <div class="inline">
+      <span id="conn" class="pill">Not connected</span>
+      <button id="connect">Connect</button>
+    </div>
+  </header>
+
+  <div id="updateBanner" class="banner ok" hidden>
+    A new version of the app is available. <button id="reloadApp" class="secondary">Reload</button>
+  </div>
+
+  <div id="unsupported" class="banner bad" hidden>
+    This browser does not support Web Bluetooth. Use Chrome or Edge on macOS, Windows, Linux or Android.
+    On iPhone the clock sets itself via the Current Time Service. For the settings you can use the Bluefy app.
+  </div>
+
+  <div class="tubes" aria-label="The clock shows">
+    <div class="tube" id="t0">–</div><div class="tube gap" id="t1">–</div>
+    <div class="tube" id="t2">–</div><div class="tube" id="t3">–</div>
+  </div>
+
+  <section class="panel">
+    <h2>Time</h2>
+    <div class="row">
+      <div>
+        <div>Platform: <strong id="platform">–</strong></div>
+        <div class="muted" id="syncInfo">Connect to synchronise the time.</div>
+      </div>
+      <button id="syncBtn" class="secondary" disabled>Sync time now</button>
+    </div>
+    <div class="row">
+      <div>Clock</div>
+      <div class="num" id="clockTime">–</div>
+    </div>
+    <div class="row">
+      <div>This device</div>
+      <div class="num" id="localTime">–</div>
+    </div>
+    <div class="row"><label for="tz">Time zone (standard time)</label><select id="tz"></select></div>
+    <div class="row"><label for="dst">Daylight saving time (EU rules)</label><label class="switch"><input type="checkbox" id="dst"><span></span></label></div>
+    <div class="muted" id="tzInfo">The clock runs on UTC and converts to local time itself. Daylight saving time starts on the last
+      Sunday in March and ends on the last Sunday in October, so you do not need to set the clock twice a year.</div>
+  </section>
+
+  <section class="panel">
+    <h2>Power input</h2>
+    <div id="inputBanner" class="banner" hidden></div>
+    <div class="stats" style="margin-top:12px">
+      <div class="stat"><div class="label">Measured input</div><div class="value" id="vbus">–</div><div class="sub" id="vbusSub">VBUS (ADC)</div></div>
+      <div class="stat"><div class="label">USB PD contract</div><div class="value" id="pd">–</div><div class="sub" id="pdSub">–</div></div>
+      <div class="stat"><div class="label">High voltage 170 V</div><div class="value" id="hv">–</div><div class="sub" id="hvSub">Needs at least 12 V</div></div>
+      <div class="stat"><div class="label">Consumption (estimate)</div><div class="value" id="power">–</div><div class="sub" id="powerSub">Calculated, not measured</div></div>
+    </div>
+    <div class="muted" style="margin-top:14px">The charger offers:</div>
+    <div class="pdos" id="pdos"></div>
+    <div class="muted" style="margin-top:10px" id="proto"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Display</h2>
+    <div class="row"><div><label for="brightness">Brightness</label>
+        <div class="muted">PWM dimming: the tubes are switched on and off 1000 times a second (1 kHz on G/BL to the drivers).
+          The percentage follows the eye (quadratic), so 50 % means on about 25 % of the time.</div></div>
+      <div class="ctl">
+        <div class="stepper" data-target="brightness" data-min="0" data-max="100">
+          <button type="button" data-d="-10">−10</button><button type="button" data-d="-1">−1</button>
+          <input type="number" id="brightness" min="0" max="100" step="1" inputmode="numeric"><span class="unit">%</span>
+          <button type="button" data-d="1">+1</button><button type="button" data-d="10">+10</button>
+        </div>
+        <div class="presets" data-target="brightness"><button type="button" data-v="5">5</button><button type="button" data-v="15">15</button><button type="button" data-v="30">30</button><button type="button" data-v="50">50</button><button type="button" data-v="75">75</button><button type="button" data-v="100">100</button></div>
+      </div></div>
+    <div class="row"><label for="h24">24-hour clock</label><label class="switch"><input type="checkbox" id="h24"><span></span></label></div>
+    <div class="row"><label for="lzero">Show leading zero (09:05)</label><label class="switch"><input type="checkbox" id="lzero"><span></span></label></div>
+    <div class="row"><label for="blink">Blinking dot every second</label><label class="switch"><input type="checkbox" id="blink"><span></span></label></div>
+    <div class="row"><div><label for="dateInt">Show date</label>
+        <div class="muted" id="dateInfo">The tubes jump to 0000, then DD.MM slides in from the right, followed by the year,
+          with 0000 in between, and the time slides back in (about 8 s).</div></div>
+      <div class="inline">
+        <select id="dateInt">
+          <option value="0">off</option><option value="1">every minute</option><option value="2">every 2 minutes</option>
+          <option value="5">every 5 minutes</option><option value="10">every 10 minutes</option>
+          <option value="15">every 15 minutes</option><option value="30">every 30 minutes</option>
+          <option value="60">every hour</option>
+        </select>
+        <button id="dateNow" type="button" class="secondary" disabled>Show now</button>
+      </div></div>
+  </section>
+
+  <section class="panel">
+    <h2>High voltage (170 V rail)</h2>
+    <div class="row"><div><label for="hvTarget">Target voltage</label>
+        <div class="muted">Set with PWM into FBX on the LT3757 and regulated against the measured value. 145–185 V (the board cannot go below about 142 V).
+          Below about 150 V some digits may flicker or not light; higher gives brighter light but shorter tube life.
+          Unlit digits that glow faintly can be fixed by going down a little.</div></div>
+      <div class="ctl">
+        <div class="stepper" data-target="hvTarget" data-min="145" data-max="185">
+          <button type="button" data-d="-1">−1</button><button type="button" data-d="-0.5">−½</button>
+          <input type="number" id="hvTarget" min="145" max="185" step="0.5" inputmode="decimal"><span class="unit">V</span>
+          <button type="button" data-d="0.5">+½</button><button type="button" data-d="1">+1</button>
+        </div>
+        <div class="presets" data-target="hvTarget"><button type="button" data-v="145">145</button><button type="button" data-v="155">155</button><button type="button" data-v="160">160</button><button type="button" data-v="170">170</button><button type="button" data-v="180">180</button></div>
+      </div></div>
+    <div class="row"><div>Measured now</div><div class="num" id="hvMeasured">–</div></div>
+  </section>
+
+  <section class="panel" id="manualPanel">
+    <h2>Control the tubes</h2>
+    <div class="row"><div><label for="manualOn">Manual control</label>
+        <div class="muted">Pick the digit and decimal points for each tube, for example to test the cathodes.
+          The clock returns to the normal display when you switch this off or disconnect.</div></div>
+      <label class="switch"><input type="checkbox" id="manualOn" class="nosave"><span></span></label></div>
+    <div class="mtubes" id="mtubes"></div>
+    <div class="mactions">
+      <button type="button" class="secondary" data-all="off">All off</button>
+      <button type="button" class="secondary" data-all="same">Same digit on all</button>
+      <button type="button" class="secondary" data-all="dps">All dots</button>
+      <button type="button" class="secondary" data-all="now">Show the time</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Night mode</h2>
+    <div class="row"><label for="night">Night mode</label><label class="switch"><input type="checkbox" id="night"><span></span></label></div>
+    <div class="row"><div>From – to</div>
+      <div class="inline"><input type="time" id="nightStart"> – <input type="time" id="nightEnd"></div></div>
+    <div class="row"><label for="nightB">Brightness at night, PWM (0 = off)</label>
+      <div class="ctl">
+        <div class="stepper" data-target="nightB" data-min="0" data-max="100">
+          <button type="button" data-d="-5">−5</button><button type="button" data-d="-1">−1</button>
+          <input type="number" id="nightB" min="0" max="100" step="1" inputmode="numeric"><span class="unit">%</span>
+          <button type="button" data-d="1">+1</button><button type="button" data-d="5">+5</button>
+        </div>
+        <div class="presets" data-target="nightB"><button type="button" data-v="0">off</button><button type="button" data-v="3">3</button><button type="button" data-v="10">10</button><button type="button" data-v="20">20</button></div>
+      </div></div>
+  </section>
+
+  <section class="panel">
+    <h2>Anti-cathode-poisoning</h2>
+    <div class="row"><label for="acp">Short cycle regularly (5 s)</label><label class="switch"><input type="checkbox" id="acp"><span></span></label></div>
+    <div class="row"><label for="acpInt">Interval</label>
+      <select id="acpInt">
+        <option value="5">every 5 minutes</option><option value="10">every 10 minutes</option>
+        <option value="15">every 15 minutes</option><option value="30">every 30 minutes</option>
+        <option value="60">every hour</option>
+      </select></div>
+    <div class="row"><label for="acpNight">Long cycle at night</label><label class="switch"><input type="checkbox" id="acpNight"><span></span></label></div>
+    <div class="muted">At 03:00: all digits for 5 minutes at normal brightness, even when the tubes are otherwise off at night.</div>
+    <div class="row"><span>Run the cycle now</span><button id="acpNow" type="button" disabled>Start (5 min)</button></div>
+  </section>
+
+  <section class="panel">
+    <h2>Firmware</h2>
+    <div class="row"><span>Clock has</span><strong id="fwCurrent">–</strong></div>
+    <div class="row"><span>App is</span><strong id="appVersion">–</strong></div>
+    <div class="muted">Pick a version. It is downloaded from here and sent to the clock over Bluetooth (under a
+      minute with firmware 1.6 or newer). The clock switches to the new version after a restart and rolls back by itself if the new one
+      does not start.</div>
+    <div id="fwList"><div class="row muted">Loading list …</div></div>
+    <div class="row">
+      <div>
+        <div>Your own file</div>
+        <div class="muted">For a <code>nixie-firmware.bin</code> you have built yourself.</div>
+      </div>
+      <div class="inline">
+        <input type="file" id="fwFile" accept=".bin" style="max-width:190px">
+        <button id="bleDfuBtn" disabled>Upload</button>
+      </div>
+    </div>
+    <div class="row" id="fwProgressRow" hidden>
+      <progress id="fwProgress" max="100" value="0" style="flex:1;accent-color:var(--accent)"></progress>
+      <span class="num" id="fwProgressVal">0 %</span>
+    </div>
+    <div class="row">
+      <div>
+        <div>Update via USB-C</div>
+        <div class="muted">The clock restarts in USB DFU mode. Then run
+          <code>dfu-util -d 1209:0001 -a 0 -D nixie-firmware.bin</code>.</div>
+      </div>
+      <button id="dfuBtn" class="secondary" disabled>USB DFU mode</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+"use strict";
+// Protocol: see docs/ble-protokoll.md (same format as nixie-core/src/protocol.rs)
+const CTS_SERVICE = 0x1805;
+const CTS_CHAR = 0x2a2b;
+const NIXIE_SERVICE = "8f1e0001-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+const STATUS_CHAR = "8f1e0002-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+const SETTINGS_CHAR = "8f1e0003-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+const CONTROL_CHAR = "8f1e0004-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+const CMD_ENTER_USB_DFU = 0xB0;
+const CMD_ACP_START = 0xA0, CMD_ACP_STOP = 0xA1, CMD_SHOW_DATE = 0xA2, CMD_SHOW_PI = 0xA3;
+let acpRunning = false;
+const DFU_CTRL_CHAR = "8f1e0005-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+const DFU_DATA_CHAR = "8f1e0006-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+const DISPLAY_CHAR = "8f1e0007-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+const HV_DEFAULT = 160;
+const DFU = { START: 1, FINISH: 2, ABORT: 3, DATA: 4, OK: 0, ERR_OFFSET: 3 };
+const DFU_ERR = { 1: "wrong state", 2: "wrong size", 3: "wrong offset", 4: "flash error", 5: "CRC mismatch" };
+
+const SF = { H24: 1, NIGHT: 2, ACP: 4, LEADING_ZERO: 8, BLINK_DP: 16, ACP_NIGHT: 32, EU_DST: 64 };
+const ST = { HV_ON: 1, INPUT_OK: 2, PD_ACTIVE: 4, RTC_VALID: 8, NIGHT_ACTIVE: 16, SOURCE_TOO_WEAK: 32, ACP_RUNNING: 64 };
+const PDO = [[1, "5 V"], [2, "9 V"], [4, "12 V"], [8, "15 V"], [16, "20 V"], [32, "28 V"], [64, "PPS"]];
+const PDO_MV = { 1: 5000, 2: 9000, 4: 12000, 8: 15000, 16: 20000, 32: 28000 };
+
+const $ = (id) => document.getElementById(id);
+const demo = new URLSearchParams(location.search).has("demo");
+let chars = {};          // { cts, status, settings }
+let settings = null;     // object
+let clockTime = null;    // Date from the clock (local time)
+let clockTimeAt = 0;     // performance.now() when clockTime was read
+
+// ------------------------------------------------------------------ platform
+function detectPlatform() {
+  const uaData = navigator.userAgentData;
+  const p = (uaData && uaData.platform) || navigator.platform || "";
+  const ua = navigator.userAgent;
+  if (/android/i.test(ua) || /android/i.test(p)) return "Android";
+  if (/iphone|ipad|ipod/i.test(ua)) return "iOS";
+  if (/mac/i.test(p) || /Mac OS X/.test(ua)) return "macOS";
+  if (/win/i.test(p)) return "Windows";
+  if (/linux/i.test(p)) return "Linux";
+  return p || "unknown";
+}
+const platform = detectPlatform();
+// macOS and Android have no automatic CTS server the clock can read from,
+// so the web page writes the time itself on connect.
+const autoSync = platform === "macOS" || platform === "Android";
+$("platform").textContent = platform;
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString("en-GB");
+  $("log").textContent = `${t}  ${msg}\n` + $("log").textContent;
+}
+
+// ------------------------------------------------------------------ encoding
+function encodeCts(d, reason = 1) {
+  const b = new Uint8Array(10);
+  const y = d.getFullYear();
+  b[0] = y & 0xff; b[1] = y >> 8;
+  b[2] = d.getMonth() + 1; b[3] = d.getDate();
+  b[4] = d.getHours(); b[5] = d.getMinutes(); b[6] = d.getSeconds();
+  b[7] = d.getDay() === 0 ? 7 : d.getDay();       // 1 = Monday … 7 = Sunday
+  b[8] = Math.floor(d.getMilliseconds() * 256 / 1000);
+  b[9] = reason;                                  // bit0 = manual update
+  return b;
+}
+function decodeCts(dv) {
+  if (dv.byteLength < 7) return null;
+  const y = dv.getUint16(0, true);
+  if (y === 0) return null;
+  return new Date(y, dv.getUint8(2) - 1, dv.getUint8(3), dv.getUint8(4), dv.getUint8(5), dv.getUint8(6));
+}
+function decodeStatus(dv) {
+  return {
+    vbusMv: dv.getUint16(0, true), pdMv: dv.getUint16(2, true), pdMaxMa: dv.getUint16(4, true),
+    pdoMask: dv.getUint8(6), flags: dv.getUint8(7), protocol: dv.getUint8(8), brightness: dv.getUint8(9),
+    fw: dv.byteLength >= 12 ? `${dv.getUint8(10)}.${dv.getUint8(11)}` : "?",
+    hvDv: dv.byteLength >= 14 ? dv.getUint16(12, true) : 0,   // 170V FEEDBACK, 0.1 V
+  };
+}
+function decodeSettings(dv) {
+  return {
+    brightness: dv.getUint8(0), flags: dv.getUint8(1),
+    nightStart: dv.getUint8(2) * 60 + dv.getUint8(3), nightEnd: dv.getUint8(4) * 60 + dv.getUint8(5),
+    nightBrightness: dv.getUint8(6), acpInterval: dv.getUint8(7),
+    // 0.1 V; older firmware (8 bytes) has a fixed 170 V
+    hvTarget: dv.byteLength >= 10 ? dv.getUint16(8, true) / 10 : HV_DEFAULT,
+    tzQ: dv.byteLength >= 12 ? dv.getInt8(10) : TZ_DEFAULT_Q,   // quarter hours from UTC
+    dateInterval: dv.byteLength >= 12 ? dv.getUint8(11) : 0,    // minutes, 0 = off
+    len: dv.byteLength,
+  };
+}
+let fwReleases = [];
+// Set by .github/workflows/pages.yml when publishing: build number (increases with every publish,
+// independent of the git history) and date. "dev" locally.
+const APP_VERSION = "dev";
+const APP_BUILT = "";
+function renderAppVersion() {
+  const el = $("appVersion");
+  el.textContent = APP_VERSION === "dev" ? "local copy" : `build ${APP_VERSION} (${APP_BUILT})`;
+  // Offline, the page comes from the service worker's cached copy.
+  if (!navigator.onLine) el.append(" (cached copy, offline)");
+}
+renderAppVersion();
+addEventListener("online", renderAppVersion);
+addEventListener("offline", renderAppVersion);
+
+let deviceFw = null;     // the version the clock reports in status, e.g. "1.1"
+let dfuBusy = false;
+let settingsLen = 12;    // 8 or 10 if the clock has older firmware
+function encodeSettings(s) {
+  const hv = Math.round(s.hvTarget * 10);
+  const b = [
+    s.brightness, s.flags, Math.floor(s.nightStart / 60), s.nightStart % 60,
+    Math.floor(s.nightEnd / 60), s.nightEnd % 60, s.nightBrightness, s.acpInterval,
+    hv & 0xff, hv >> 8, s.tzQ & 0xff, s.dateInterval & 0xff,
+  ];
+  return new Uint8Array(b.slice(0, settingsLen));
+}
+
+// ------------------------------------------------------------------ display
+const pad = (n) => String(n).padStart(2, "0");
+const fmtTime = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const toHHMM = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+const fromHHMM = (v) => { const [h, m] = v.split(":").map(Number); return h * 60 + m; };
+
+function renderTubes() {
+  const ids = ["t0", "t1", "t2", "t3"];
+  if ($("manualOn").checked) {
+    manual.forEach((t, i) => { $(ids[i]).textContent = t.d === null ? "0" : t.d; $(ids[i]).classList.toggle("off", t.d === null); });
+    return;
+  }
+  if (!clockTime) { ids.forEach((i) => { $(i).textContent = "0"; $(i).classList.add("off"); }); return; }
+  const now = new Date(clockTime.getTime() + (performance.now() - clockTimeAt));
+  let h = now.getHours();
+  const h24 = !settings || (settings.flags & SF.H24);
+  if (!h24) h = h % 12 || 12;
+  const digits = [Math.floor(h / 10), h % 10, Math.floor(now.getMinutes() / 10), now.getMinutes() % 10];
+  const lz = !settings || (settings.flags & SF.LEADING_ZERO);
+  digits.forEach((d, i) => {
+    const el = $(ids[i]);
+    const blank = i === 0 && d === 0 && !lz;
+    el.textContent = blank ? "0" : d;
+    el.classList.toggle("off", blank);
+  });
+  $("clockTime").textContent = fmtTime(now);
+}
+
+// Estimated input power. The board has no current measurement (the STUSB4500 does not measure
+// current), so this is calculated from the input voltage, brightness and the 170 V rail:
+// * Logic: the LDOs draw about 25 mA straight from VBUS (nRF, RTC, drivers, STUSB4500).
+// * Tubes: (V_hv − sustaining voltage) / 14.7 kΩ per tube, with a sustaining voltage of about
+//   135 V for the IN-14, four tubes, times the PWM duty (p/100)². Plus about 0.1 mA in the dividers.
+// * Boost: 85 % efficiency and about 50 mW in the controller itself.
+// The dots, the digit shown and the age of the tubes give a few percent of error.
+function estimatePower(s) {
+  const vin = s.vbusMv / 1000;
+  if (!(vin > 1)) return null;
+  let w = vin * 0.025;
+  if (s.flags & ST.HV_ON) {
+    const vhv = s.hvDv ? s.hvDv / 10 : 160;
+    const duty = (s.brightness / 100) ** 2;
+    const tubeMa = Math.max(0, vhv - 135) / 14.7;
+    const hvMa = 4 * tubeMa * duty + 0.1;
+    w += (vhv * hvMa / 1000) / 0.85 + 0.05;
+  }
+  return { w, ma: w / vin * 1000 };
+}
+
+function renderStatus(s) {
+  acpRunning = !!(s.flags & ST.ACP_RUNNING);
+  $("acpNow").textContent = acpRunning ? "Stop" : "Start (5 min)";
+  $("vbus").textContent = (s.vbusMv / 1000).toFixed(2) + " V";
+  const pdOn = s.flags & ST.PD_ACTIVE;
+  $("pd").textContent = pdOn ? (s.pdMv / 1000).toFixed(0) + " V" : "None";
+  $("pdSub").textContent = pdOn ? `max ${(s.pdMaxMa / 1000).toFixed(2)} A` : protocolName(s.protocol) || "Not negotiated";
+  const hvOn = s.flags & ST.HV_ON;
+  // Measured 170 V rail (170V FEEDBACK). After HV is switched off, the rail discharges over a few seconds.
+  const hvV = s.hvDv / 10;
+  $("hv").textContent = s.hvDv ? hvV.toFixed(1) + " V" : (hvOn ? "On" : "Off");
+  const hvState = hvOn ? "On – the tubes are powered" : (s.brightness === 0 && (s.flags & ST.INPUT_OK) ? "Off – dark in night mode" : "Off – needs at least 12 V");
+  $("hvSub").textContent = s.hvDv ? `${hvState} (measured)` : hvState;
+  if (settings && settings.len >= 10) $("hvMeasured").textContent = s.hvDv ? hvV.toFixed(1) + " V" : "–";
+  const est = estimatePower(s);
+  $("power").textContent = est ? est.w.toFixed(1) + " W" : "–";
+  $("powerSub").textContent = est ? `about ${Math.round(est.ma)} mA in – calculated, not measured` : "Calculated, not measured";
+
+  const pdos = $("pdos"); pdos.innerHTML = "";
+  for (const [bit, label] of PDO) {
+    const el = document.createElement("span");
+    el.className = "pdo";
+    el.textContent = label;
+    if (s.pdoMask & bit) el.classList.add("have");
+    else if (s.pdoMask) el.classList.add("missing");
+    if (pdOn && PDO_MV[bit] === s.pdMv) el.classList.add("active");
+    pdos.appendChild(el);
+  }
+  $("proto").textContent = `Protocol: ${protocolName(s.protocol) || "–"} · firmware ${s.fw}`;
+  if (s.fw !== deviceFw) { deviceFw = s.fw; renderFwList(); updateDateUi(); }
+  $("fwCurrent").textContent = `version ${s.fw}`;
+
+  const b = $("inputBanner");
+  b.hidden = false;
+  if (s.flags & ST.SOURCE_TOO_WEAK) {
+    b.className = "banner bad";
+    b.textContent = "The charger does not offer 12 V or more. Use a USB-C PD charger with 12, 15 or 20 V (typically 30 W or more).";
+  } else if (!(s.flags & ST.INPUT_OK)) {
+    b.className = "banner warn";
+    b.textContent = `The input is ${(s.vbusMv / 1000).toFixed(1)} V. High voltage is only switched on at 12 V or more.`;
+  } else {
+    b.className = "banner ok";
+    b.textContent = `Input OK: ${(s.vbusMv / 1000).toFixed(1)} V${pdOn ? ` via USB PD (${s.pdMv / 1000} V)` : ""}.`;
+  }
+  const c = $("conn");
+  if (!(s.flags & ST.RTC_VALID)) { c.className = "pill warn"; c.textContent = "Connected · time not set"; }
+  else { c.className = "pill ok"; c.textContent = "Connected"; }
+}
+// Status.protocol: bit0 USB-C attached, bit1 charger profiles read, bit3 PD contract
+function protocolName(p) {
+  if (p & 8) return "USB PD";
+  if (p & 1) return "USB-C without PD (5 V)";
+  return "";
+}
+
+function renderSettings(s) {
+  $("brightness").value = s.brightness;
+  $("hvTarget").value = s.hvTarget;
+  $("hvTarget").closest(".row").querySelectorAll("button, input").forEach((el) => { el.disabled = s.len < 10; });
+  if (s.len < 10) $("hvMeasured").textContent = "Needs newer firmware";
+  $("tz").value = s.tzQ;
+  $("dst").checked = !!(s.flags & SF.EU_DST);
+  $("tz").disabled = $("dst").disabled = s.len < 12;
+  checkTz(s);
+  $("h24").checked = !!(s.flags & SF.H24);
+  $("lzero").checked = !!(s.flags & SF.LEADING_ZERO);
+  $("blink").checked = !!(s.flags & SF.BLINK_DP);
+  $("night").checked = !!(s.flags & SF.NIGHT);
+  $("nightStart").value = toHHMM(s.nightStart); $("nightEnd").value = toHHMM(s.nightEnd);
+  $("nightB").value = s.nightBrightness;
+  markPresets();
+  $("acp").checked = !!(s.flags & SF.ACP);
+  $("acpNight").checked = !!(s.flags & SF.ACP_NIGHT);
+  const sel = $("acpInt");
+  if (![...sel.options].some((o) => +o.value === s.acpInterval)) sel.add(new Option(`every ${s.acpInterval} minutes`, s.acpInterval));
+  sel.value = s.acpInterval;
+  const dsel = $("dateInt");
+  if (![...dsel.options].some((o) => +o.value === s.dateInterval)) dsel.add(new Option(`every ${s.dateInterval} minutes`, s.dateInterval));
+  dsel.value = s.dateInterval;
+  updateDateUi();
+}
+
+// The date display needs firmware 1.2 (older versions ignore byte 11 and command 0xA2).
+function dateSupported() { return demo || (deviceFw && deviceFw !== "?" && verCmp(deviceFw, "1.2") >= 0); }
+function updateDateUi() {
+  const ok = dateSupported();
+  const online = demo || (chars.control && chars.control.service.device.gatt.connected);
+  $("dateInt").disabled = !ok;
+  $("dateNow").disabled = !ok || !online;
+  if (deviceFw && !ok) $("dateInfo").textContent = "Needs firmware 1.2 or newer (see Firmware at the bottom).";
+}
+
+function readForm() {
+  let flags = 0;
+  if ($("h24").checked) flags |= SF.H24;
+  if ($("lzero").checked) flags |= SF.LEADING_ZERO;
+  if ($("blink").checked) flags |= SF.BLINK_DP;
+  if ($("night").checked) flags |= SF.NIGHT;
+  if ($("acp").checked) flags |= SF.ACP;
+  if ($("acpNight").checked) flags |= SF.ACP_NIGHT;
+  if ($("dst").checked) flags |= SF.EU_DST;
+  return {
+    brightness: +$("brightness").value, flags,
+    nightStart: fromHHMM($("nightStart").value || "23:00"), nightEnd: fromHHMM($("nightEnd").value || "06:30"),
+    nightBrightness: +$("nightB").value, acpInterval: +$("acpInt").value,
+    hvTarget: +$("hvTarget").value || HV_DEFAULT,
+    tzQ: +$("tz").value,
+    dateInterval: +$("dateInt").value,
+  };
+}
+
+// Time zones: quarter hours from UTC (standard time). Oslo = +4.
+const TZ_DEFAULT_Q = 4;
+const TZ_NAMES = { "-40": "Los Angeles", "-20": "New York", 0: "London", 4: "Oslo, Berlin, Paris",
+  8: "Helsinki", 12: "Moscow", 22: "India", 32: "China", 36: "Japan", 40: "Sydney" };
+for (let q = -48; q <= 56; q += 2) {
+  if (q % 4 && !TZ_NAMES[q]) continue;
+  const h = Math.trunc(Math.abs(q) / 4), m = (Math.abs(q) % 4) * 15;
+  const label = `UTC${q < 0 ? "−" : "+"}${h}${m ? ":" + String(m).padStart(2, "0") : ""}` + (TZ_NAMES[q] ? ` (${TZ_NAMES[q]})` : "");
+  $("tz").add(new Option(label, q));
+}
+$("tz").value = TZ_DEFAULT_Q;
+
+// Warns if the clock's time zone does not match the phone/PC.
+function checkTz(s) {
+  if (s.len < 12) { $("tzInfo").textContent = "Time zone and daylight saving time need newer firmware on the clock."; return; }
+  const now = new Date(), jan = new Date(now.getFullYear(), 0, 1), jul = new Date(now.getFullYear(), 6, 1);
+  const stdQ = -Math.max(jan.getTimezoneOffset(), jul.getTimezoneOffset()) / 15;
+  const hasDst = jan.getTimezoneOffset() !== jul.getTimezoneOffset();
+  const ok = stdQ === s.tzQ && hasDst === !!(s.flags & SF.EU_DST);
+  $("tzInfo").textContent = ok
+    ? "The clock runs on UTC and converts to local time itself, with daylight saving time from the last Sunday in March to the last Sunday in October."
+    : "Note: this device has a different time zone or daylight saving setting than the clock. The time sent is converted using the clock's setting.";
+}
+
+// ------------------------------------------------------------------ steppers
+const clampStep = (el, v) => {
+  const min = +el.min, max = +el.max, step = +el.step || 1;
+  v = Math.round(v / step) * step;
+  return Math.min(max, Math.max(min, +v.toFixed(2)));
+};
+function markPresets() {
+  document.querySelectorAll(".presets").forEach((p) => {
+    const v = +$(p.dataset.target).value;
+    p.querySelectorAll("button").forEach((b) => b.classList.toggle("active", +b.dataset.v === v));
+  });
+}
+function setNumber(id, v) {
+  const el = $(id);
+  el.value = clampStep(el, v);
+  markPresets();
+  scheduleWrite();
+}
+document.querySelectorAll(".stepper").forEach((st) => {
+  const id = st.dataset.target;
+  st.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => setNumber(id, +$(id).value + +b.dataset.d)));
+  $(id).addEventListener("change", () => setNumber(id, +$(id).value));
+});
+document.querySelectorAll(".presets").forEach((p) =>
+  p.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => setNumber(p.dataset.target, +b.dataset.v))));
+
+let writeTimer = null;
+function scheduleWrite() {
+  settings = readForm();
+  checkTz({ ...settings, len: settingsLen });
+  renderTubes();
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(async () => {
+    if (demo) { log("(demo) settings saved"); return; }
+    if (!chars.settings) return;
+    try { await chars.settings.writeValueWithResponse(encodeSettings(settings)); log("Settings saved"); }
+    catch (e) { log("Could not save the settings: " + e.message); }
+  }, 250);
+}
+document.querySelectorAll("main input:not(.nosave):not([type=number]):not([type=file]), main select").forEach((el) => el.addEventListener("input", scheduleWrite));
+
+// ------------------------------------------------------------------ manual control
+// Tube 0 is the leftmost (tens of hours), as in the firmware.
+const manual = [0, 1, 2, 3].map(() => ({ d: 0, l: false, r: false }));
+function encodeManual(on) {
+  let dp = 0;
+  manual.forEach((t, i) => { if (t.l) dp |= 1 << (2 * i); if (t.r) dp |= 1 << (2 * i + 1); });
+  return new Uint8Array([on ? 1 : 0, ...manual.map((t) => (t.d === null ? 0xff : t.d)), dp]);
+}
+let manualTimer = null;
+function sendManual() {
+  renderManual();
+  renderTubes();
+  clearTimeout(manualTimer);
+  manualTimer = setTimeout(async () => {
+    const on = $("manualOn").checked;
+    if (demo) { log(`(demo) manual display ${on ? "on" : "off"}`); return; }
+    if (!chars.display) return;
+    try { await chars.display.writeValueWithResponse(encodeManual(on)); }
+    catch (e) { log("Could not control the tubes: " + e.message); }
+  }, 60);
+}
+function buildManual() {
+  const root = $("mtubes");
+  manual.forEach((t, i) => {
+    const box = document.createElement("div");
+    box.className = "mtube";
+    box.innerHTML = `<h3>Tube ${i + 1}</h3><div class="digits"></div><div class="dps">
+      <button type="button" data-dp="l">◂ dot</button><button type="button" data-dp="r">dot ▸</button></div>`;
+    const dg = box.querySelector(".digits");
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, null].forEach((d) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = d === null ? "off" : d;
+      if (d === null) b.className = "offbtn";
+      b.dataset.d = d === null ? "off" : d;
+      b.addEventListener("click", () => { t.d = d; activateManual(); });
+      dg.appendChild(b);
+    });
+    box.querySelectorAll("[data-dp]").forEach((b) => b.addEventListener("click", () => { t[b.dataset.dp] = !t[b.dataset.dp]; activateManual(); }));
+    root.appendChild(box);
+  });
+}
+function activateManual() {
+  $("manualOn").checked = true;
+  sendManual();
+}
+function renderManual() {
+  document.querySelectorAll(".mtube").forEach((box, i) => {
+    const t = manual[i];
+    box.querySelectorAll(".digits button").forEach((b) => b.classList.toggle("active", b.dataset.d === (t.d === null ? "off" : String(t.d))));
+    box.querySelector('[data-dp="l"]').classList.toggle("active", t.l);
+    box.querySelector('[data-dp="r"]').classList.toggle("active", t.r);
+  });
+}
+buildManual();
+renderManual();
+$("manualOn").addEventListener("change", sendManual);
+document.querySelectorAll("[data-all]").forEach((b) => b.addEventListener("click", () => {
+  const a = b.dataset.all;
+  if (a === "off") manual.forEach((t) => { t.d = null; t.l = t.r = false; });
+  if (a === "same") { const d = manual[0].d === null ? 0 : (manual[0].d + (manual.every((t) => t.d === manual[0].d) ? 1 : 0)) % 10; manual.forEach((t) => { t.d = d; }); }
+  if (a === "dps") { const on = !manual.every((t) => t.l && t.r); manual.forEach((t) => { t.l = t.r = on; }); }
+  if (a === "now") {
+    const n = new Date(); const h = n.getHours(), m = n.getMinutes();
+    [Math.floor(h / 10), h % 10, Math.floor(m / 10), m % 10].forEach((d, i) => { manual[i].d = d; manual[i].l = manual[i].r = false; });
+  }
+  activateManual();
+}));
+
+// ------------------------------------------------------------------ BLE
+async function syncTime(reason) {
+  const now = new Date();
+  if (demo) { clockTime = now; clockTimeAt = performance.now(); log(`(demo) time synced ${fmtTime(now)}`); return; }
+  if (!chars.cts) return;
+  // Wait for the next whole second, so the clock is not up to a second behind.
+  await new Promise((r) => setTimeout(r, 1000 - now.getMilliseconds()));
+  const t = new Date();
+  await chars.cts.writeValueWithResponse(encodeCts(t));
+  clockTime = t; clockTimeAt = performance.now();
+  $("syncInfo").textContent = `Time set via CTS ${fmtTime(t)} (${reason}).`;
+  log(`Time set via CTS: ${t.toLocaleString("en-GB")}`);
+}
+
+function setOnline(on) {
+  document.body.classList.toggle("offline", !on);
+  if (on) $("bigSub").textContent = "";
+  if (!on) { deviceFw = null; $("fwCurrent").textContent = "– (not connected)"; }
+  renderFwList();
+  updateDateUi();
+}
+
+async function connect() {
+  if (demo) return startDemo();
+  $("bigSub").textContent = "";
+  try {
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: "Nixie" }, { services: [NIXIE_SERVICE] }],
+      optionalServices: [CTS_SERVICE, NIXIE_SERVICE],
+    });
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+    $("conn").textContent = "Connecting…";
+    $("bigSub").textContent = "Connecting…";
+    const server = await device.gatt.connect();
+    const cts = await server.getPrimaryService(CTS_SERVICE);
+    const nixie = await server.getPrimaryService(NIXIE_SERVICE);
+    chars.cts = await cts.getCharacteristic(CTS_CHAR);
+    chars.status = await nixie.getCharacteristic(STATUS_CHAR);
+    chars.settings = await nixie.getCharacteristic(SETTINGS_CHAR);
+    try { chars.control = await nixie.getCharacteristic(CONTROL_CHAR); } catch (_) { chars.control = null; }
+    try {
+      chars.dfuCtrl = await nixie.getCharacteristic(DFU_CTRL_CHAR);
+      chars.dfuData = await nixie.getCharacteristic(DFU_DATA_CHAR);
+    } catch (_) { chars.dfuCtrl = chars.dfuData = null; }
+    try { chars.display = await nixie.getCharacteristic(DISPLAY_CHAR); } catch (_) { chars.display = null; }
+    $("manualOn").disabled = !chars.display;
+    $("bleDfuBtn").disabled = !chars.dfuCtrl;
+    $("dfuBtn").disabled = !chars.control;
+    $("acpNow").disabled = !chars.control;
+    log(`Connected to ${device.name || "the clock"}`);
+
+    settings = decodeSettings(await chars.settings.readValue());
+    settingsLen = settings.len >= 12 ? 12 : settings.len >= 10 ? 10 : 8;
+    renderSettings(settings);
+
+    renderStatus(decodeStatus(await chars.status.readValue()));
+    chars.status.addEventListener("characteristicvaluechanged", (e) => renderStatus(decodeStatus(e.target.value)));
+    await chars.status.startNotifications();
+
+    const t = decodeCts(await chars.cts.readValue());
+    if (t) { clockTime = t; clockTimeAt = performance.now(); }
+    chars.cts.addEventListener("characteristicvaluechanged", (e) => {
+      const v = decodeCts(e.target.value);
+      if (v) { clockTime = v; clockTimeAt = performance.now(); }
+    });
+    try { await chars.cts.startNotifications(); } catch (_) { /* optional */ }
+
+    $("syncBtn").disabled = false;
+    $("connect").textContent = "Disconnect";
+    setOnline(true);
+    if (autoSync) await syncTime(`automatically on ${platform}`);
+    else $("syncInfo").textContent = "Press “Sync time now” to set the clock from this device.";
+  } catch (e) {
+    log("Connection failed: " + e.message);
+    $("conn").className = "pill bad"; $("conn").textContent = "Error";
+    // Cancelling the Chrome device picker is not an error that needs explaining.
+    $("bigSub").textContent = e.name === "NotFoundError" ? "" : "Connection failed: " + e.message;
+    if (chars.cts && chars.cts.service.device.gatt.connected) setOnline(true);
+  }
+}
+function onDisconnected() {
+  chars = {};
+  $("manualOn").checked = false;
+  $("conn").className = "pill"; $("conn").textContent = "Disconnected";
+  $("connect").textContent = "Connect";
+  $("syncBtn").disabled = true;
+  $("dfuBtn").disabled = true;
+  $("bleDfuBtn").disabled = true;
+  $("acpNow").disabled = true;
+  setOnline(false);
+  log("Disconnected");
+}
+
+$("connect").addEventListener("click", async () => {
+  if (chars.cts && chars.cts.service.device.gatt.connected) { chars.cts.service.device.gatt.disconnect(); return; }
+  connect();
+});
+$("bigConnect").addEventListener("click", () => connect());
+$("acpNow").addEventListener("click", async () => {
+  const cmd = acpRunning ? CMD_ACP_STOP : CMD_ACP_START;
+  if (demo) { acpRunning = !acpRunning; $("acpNow").textContent = acpRunning ? "Stop" : "Start (5 min)"; log(`(demo) ACP ${acpRunning ? "start" : "stop"}`); return; }
+  try { await chars.control.writeValueWithResponse(new Uint8Array([cmd])); log(cmd === CMD_ACP_START ? "ACP cycle started" : "ACP cycle stopped"); }
+  catch (e) { log("ACP command failed: " + e.message); }
+});
+// Easter egg: tap the clock's version number five times quickly (firmware 1.7+).
+let piTaps = [];
+$("fwCurrent").addEventListener("click", async () => {
+  const t = performance.now();
+  piTaps = piTaps.filter((x) => t - x < 2000).concat(t);
+  if (piTaps.length < 5) return;
+  piTaps = [];
+  if (demo) { log("π = 3.14159 26535 89793 23846 …"); return; }
+  if (!chars.control || !deviceFw || verCmp(deviceFw, "1.7") < 0) return;
+  try { await chars.control.writeValueWithResponse(new Uint8Array([CMD_SHOW_PI])); log("π"); }
+  catch (e) { log("Error: " + e.message); }
+});
+
+$("dateNow").addEventListener("click", async () => {
+  if (demo) { log("(demo) showing date"); return; }
+  try { await chars.control.writeValueWithResponse(new Uint8Array([CMD_SHOW_DATE])); log("Showing date"); }
+  catch (e) { log("Could not show the date: " + e.message); }
+});
+$("syncBtn").addEventListener("click", () => syncTime("manually").catch((e) => log("Sync failed: " + e.message)));
+$("dfuBtn").addEventListener("click", async () => {
+  if (!confirm("Restart the clock in USB DFU mode? The tubes go dark. Connect the clock to the computer with USB-C and run dfu-util.")) return;
+  if (demo) { log("(demo) USB DFU mode"); return; }
+  try {
+    await chars.control.writeValueWithResponse(new Uint8Array([CMD_ENTER_USB_DFU]));
+    log("The clock is restarting in USB DFU mode: dfu-util -d 1209:0001 -a 0 -D nixie-firmware.bin");
+  } catch (e) { log("Could not start USB DFU: " + e.message); }
+});
+
+// ------------------------------------------------------------------ BLE firmware update
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function u32le(v) { return [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF]; }
+
+// The progress bar is kept as a reference: it is moved into the version list, and renderFwList
+// empties the list (it is then out of the document until placeProgress puts it back).
+const fwProg = { row: $("fwProgressRow"), bar: $("fwProgress"), val: $("fwProgressVal") };
+let dfuWaiter = null;
+let dfuAck = null;   // acks for chunks written without response (firmware 1.5+)
+function onDfuCtrl(e) {
+  const v = e.target.value;
+  if (v.getUint8(0) === DFU.DATA) { if (dfuAck) dfuAck(v.getUint8(1), v.getUint32(2, true)); return; }
+  if (dfuWaiter) dfuWaiter(v);
+}
+function dfuResponse(cmd, timeoutMs = 20000) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => { dfuWaiter = null; reject(new Error("timeout")); }, timeoutMs);
+    dfuWaiter = (v) => { if (v.getUint8(0) !== cmd) return; clearTimeout(t); dfuWaiter = null; resolve(v); };
+  });
+}
+function setProgress(p) {
+  fwProg.row.hidden = false;
+  fwProg.bar.value = p; fwProg.val.textContent = Math.floor(p) + " %";
+}
+
+$("fwFile").addEventListener("change", () => { if (demo) $("bleDfuBtn").disabled = !$("fwFile").files.length; });
+$("bleDfuBtn").addEventListener("click", async () => {
+  const file = $("fwFile").files[0];
+  if (!file) { log("Choose nixie-firmware.bin first"); return; }
+  fwActive = null;
+  placeProgress();
+  await uploadFirmware(new Uint8Array(await file.arrayBuffer()), file.name);
+});
+
+// Firmware published on the web page (web/fw/index.json, made by firmware/tools/publish-fw.sh).
+function verCmp(a, b) {
+  const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  return (x[0] - y[0]) || (x[1] - y[1]);
+}
+async function loadFwList() {
+  try {
+    const r = await fetch("fw/index.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    fwReleases = await r.json();
+  } catch (_) { fwReleases = []; }
+  renderFwList();
+}
+// The progress bar sits right under what was pressed: a version in the list or “Your own file”.
+let fwShowOlder = false;
+let fwActive = null;       // the version being installed, or null for your own file
+const fwFileRow = $("bleDfuBtn").closest(".row");
+function placeProgress() {
+  const row = fwProg.row;
+  const target = fwActive && [...$("fwList").children].find((r) => r.dataset.version === fwActive);
+  (target || fwFileRow).after(row);
+}
+
+function renderFwList() {
+  const el = $("fwList");
+  el.textContent = "";
+  if (!fwReleases.length) {
+    const d = document.createElement("div"); d.className = "row muted"; d.textContent = "No published versions found.";
+    el.append(d); return;
+  }
+  const online = demo || (chars.dfuCtrl && chars.dfuCtrl.service.device.gatt.connected);
+  // Versions older than the clock's are hidden, but can be shown (to go back).
+  const older = deviceFw ? fwReleases.filter((r) => verCmp(r.version, deviceFw) < 0).length : 0;
+  fwReleases.forEach((rel, i) => {
+    if (!fwShowOlder && deviceFw && verCmp(rel.version, deviceFw) < 0) return;
+    const row = document.createElement("div"); row.className = "row"; row.dataset.version = rel.version;
+    const info = document.createElement("div");
+    const title = document.createElement("div");
+    let tag = "";
+    if (deviceFw && verCmp(rel.version, deviceFw) === 0) tag = " · installed";
+    else if (i === 0 && deviceFw && verCmp(rel.version, deviceFw) > 0) tag = " · newer than the clock";
+    title.textContent = `Version ${rel.version}${tag}`;
+    const sub = document.createElement("div"); sub.className = "muted";
+    sub.textContent = `${rel.date} · ${(rel.size / 1024).toFixed(0)} KiB${rel.notes ? " · " + rel.notes : ""}`;
+    info.append(title, sub);
+    const btn = document.createElement("button");
+    const same = deviceFw && verCmp(rel.version, deviceFw) === 0;
+    btn.textContent = same ? "Reinstall" : "Install";
+    if (same || (deviceFw && verCmp(rel.version, deviceFw) < 0)) btn.className = "secondary";
+    btn.disabled = !online || dfuBusy;
+    btn.addEventListener("click", () => installRelease(rel));
+    row.append(info, btn);
+    el.append(row);
+  });
+  if (older) {
+    const more = document.createElement("button");
+    more.className = "link muted";
+    more.textContent = fwShowOlder ? "Hide older versions" : `Show ${older} older ${older === 1 ? "version" : "versions"}`;
+    more.addEventListener("click", () => { fwShowOlder = !fwShowOlder; renderFwList(); });
+    el.append(more);
+  }
+  placeProgress();
+}
+async function installRelease(rel) {
+  let fw;
+  try {
+    const r = await fetch("fw/" + rel.file, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    fw = new Uint8Array(await r.arrayBuffer());
+  } catch (e) { log("Could not download firmware: " + e.message); return; }
+  if (fw.length !== rel.size || crc32(fw).toString(16).padStart(8, "0") !== rel.crc32) {
+    log("Downloaded firmware does not match the list (size/CRC) – aborting"); return;
+  }
+  const older = deviceFw && verCmp(rel.version, deviceFw) < 0 ? " This is an OLDER version than the clock has." : "";
+  fwActive = rel.version;
+  placeProgress();
+  await uploadFirmware(fw, `version ${rel.version}`, older);
+}
+
+// Older firmware (before 1.5): each chunk is written with response, one at a time.
+// 240 bytes per write (firmware 1.3+); 64 for older firmware, 16 with a small MTU.
+async function sendAcked(fw) {
+  const sizes = [240, 64, 16];
+  let chunk = sizes.shift();
+  for (let off = 0; off < fw.length; ) {
+    const part = fw.subarray(off, Math.min(off + chunk, fw.length));
+    const pkt = new Uint8Array(4 + part.length);
+    pkt.set(u32le(off), 0); pkt.set(part, 4);
+    try {
+      await chars.dfuData.writeValueWithResponse(pkt);
+    } catch (e) {
+      if (sizes.length && off === 0) { chunk = sizes.shift(); log(`Using ${chunk} bytes per write`); continue; }
+      throw e;
+    }
+    off += part.length;
+    if ((off / chunk) % 16 === 0 || off === fw.length) setProgress((100 * off) / fw.length);
+  }
+}
+
+// Firmware 1.5+: chunks are written without response, and the clock acks each chunk with a notify
+// on DFU_CTRL. Up to WINDOW chunks are in flight (the clock's queue holds 8). If the clock loses a
+// chunk, it reports a wrong offset and how much it has received, and we continue from there. If no
+// ack arrives within 2 s, the rest is resent from the last ack.
+async function sendWindowed(fw) {
+  const CHUNK = 240, WINDOW = 6;
+  let sent = 0, acked = 0, nak = null, wake = null, retries = 0;
+  dfuAck = (st, rx) => {
+    if (st === DFU.OK) acked = Math.max(acked, rx); else nak = { st, rx };
+    if (wake) { wake(); wake = null; }
+  };
+  const waitAck = (ms) => new Promise((resolve) => {
+    const t = setTimeout(() => { wake = null; resolve(false); }, ms);
+    wake = () => { clearTimeout(t); resolve(true); };
+  });
+  try {
+    while (acked < fw.length) {
+      if (nak) {
+        if (nak.st !== DFU.ERR_OFFSET || ++retries > 100) throw new Error("chunk rejected: " + (DFU_ERR[nak.st] || nak.st));
+        acked = sent = nak.rx; nak = null;
+        continue;
+      }
+      if (sent < fw.length && sent - acked < WINDOW * CHUNK) {
+        const part = fw.subarray(sent, Math.min(sent + CHUNK, fw.length));
+        const pkt = new Uint8Array(4 + part.length);
+        pkt.set(u32le(sent), 0); pkt.set(part, 4);
+        await chars.dfuData.writeValueWithoutResponse(pkt);
+        sent += part.length;
+        continue;
+      }
+      if (!(await waitAck(2000))) {
+        if (++retries > 100) throw new Error("the clock is not responding");
+        sent = acked; // the last chunk(s) were lost
+      }
+      setProgress((100 * acked) / fw.length);
+    }
+    setProgress(100);
+    if (retries) log(`${retries} chunks resent`);
+  } finally {
+    dfuAck = null;
+  }
+}
+
+async function uploadFirmware(fw, label, extra = "") {
+  const crc = crc32(fw);
+  if (!confirm(`Install ${label} (${(fw.length / 1024).toFixed(0)} KiB) over Bluetooth? It takes under a minute with firmware 1.5 or newer, otherwise a couple of minutes. The clock restarts afterwards.${extra}`)) return;
+  if (demo) {
+    for (let p = 0; p <= 100; p += 10) { setProgress(p); await new Promise((r) => setTimeout(r, 80)); }
+    log(`(demo) ${label} uploaded, CRC32 ${crc.toString(16).padStart(8, "0")}`); return;
+  }
+  dfuBusy = true; renderFwList();
+  $("bleDfuBtn").disabled = true;
+  try {
+    chars.dfuCtrl.addEventListener("characteristicvaluechanged", onDfuCtrl);
+    await chars.dfuCtrl.startNotifications();
+    let r = dfuResponse(DFU.START);
+    await chars.dfuCtrl.writeValueWithResponse(new Uint8Array([DFU.START, ...u32le(fw.length)]));
+    let v = await r;
+    if (v.getUint8(1) !== DFU.OK) throw new Error("start: " + (DFU_ERR[v.getUint8(1)] || v.getUint8(1)));
+
+    const t0 = performance.now();
+    if (chars.dfuData.properties.writeWithoutResponse) await sendWindowed(fw);
+    else await sendAcked(fw);
+    log(`Transferred in ${((performance.now() - t0) / 1000).toFixed(0)} s, verifying …`);
+    r = dfuResponse(DFU.FINISH);
+    await chars.dfuCtrl.writeValueWithResponse(new Uint8Array([DFU.FINISH, ...u32le(crc)]));
+    v = await r;
+    if (v.getUint8(1) !== DFU.OK) throw new Error("verify: " + (DFU_ERR[v.getUint8(1)] || v.getUint8(1)));
+    log("Firmware updated – the clock restarts with the new version");
+  } catch (e) {
+    log("Update failed: " + e.message);
+    try { await chars.dfuCtrl.writeValueWithResponse(new Uint8Array([DFU.ABORT])); } catch (_) {}
+    $("bleDfuBtn").disabled = false;
+  } finally {
+    dfuBusy = false; renderFwList();
+  }
+}
+
+// ------------------------------------------------------------------ demo (?demo)
+function startDemo() {
+  settings = { brightness: 80, flags: SF.H24 | SF.ACP_NIGHT | SF.LEADING_ZERO | SF.NIGHT | SF.EU_DST, nightStart: 1380, nightEnd: 390, nightBrightness: 10, acpInterval: 15, hvTarget: 160, tzQ: 4, dateInterval: 10, len: 12 };
+  renderSettings(settings);
+  renderStatus({ vbusMv: 14960, pdMv: 15000, pdMaxMa: 2000, pdoMask: 1 | 2 | 8 | 16, flags: ST.HV_ON | ST.INPUT_OK | ST.PD_ACTIVE | ST.RTC_VALID, protocol: 1 | 2 | 8, brightness: 80, fw: "1.7", hvDv: 1698 });
+  $("syncBtn").disabled = false; $("dfuBtn").disabled = false; $("acpNow").disabled = false; $("connect").textContent = "Disconnect";
+  $("bleDfuBtn").disabled = !$("fwFile").files.length;
+  setOnline(true);
+  log("Demo mode: no real clock");
+  if (autoSync) syncTime(`automatically on ${platform}`);
+  else { clockTime = new Date(Date.now() - 2300); clockTimeAt = performance.now(); }
+}
+
+// ------------------------------------------------------------------ startup
+if (!demo && !("bluetooth" in navigator)) {
+  $("unsupported").hidden = false;
+  $("connect").disabled = true;
+  $("bigConnect").disabled = true;
+  $("bigSub").textContent = "This browser does not support Web Bluetooth. Use Chrome on Android or a computer (on iPhone: the Bluefy app).";
+}
+if (autoSync) $("syncInfo").textContent = `The time is set automatically via CTS when you connect (${platform}).`;
+setInterval(() => { $("localTime").textContent = fmtTime(new Date()); renderTubes(); }, 250);
+loadFwList();
+if (demo) startDemo();
+// Installable app (PWA): the service worker needs https or localhost.
+if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// An installed app is often only resumed, not reloaded, so it can keep showing an old version.
+// Each time it comes to the front, ask the site which build is live and offer to reload.
+async function checkForUpdate() {
+  if (APP_VERSION === "dev" || !navigator.onLine) return;
+  try {
+    const html = await (await fetch("index.html", { cache: "no-store" })).text();
+    const m = html.match(/const APP_VERSION = "(\d+)"/);
+    if (m && m[1] !== APP_VERSION) $("updateBanner").hidden = false;
+  } catch (_) { /* offline or the site is gone: keep the cached app */ }
+  navigator.serviceWorker?.getRegistration().then((r) => r && r.update()).catch(() => {});
+}
+$("reloadApp").addEventListener("click", () => location.reload());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); });
+checkForUpdate();
+// Ask to keep the cached app, so Chrome does not delete it when the phone runs low on space.
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[package]
+name = "nixie-core"
+version = "1.0.0"
+edition = "2021"
+description = "Maskinvareuavhengig logikk for nixie-klokka (tid, visning, strøm, BLE-protokoll). Testes på PC med `cargo test`."
+license = "MIT"
+
+[dependencies]
+defmt = { version = "1.0", optional = true }
+
+[features]
+defmt = ["dep:defmt"]

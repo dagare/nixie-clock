@@ -1,0 +1,40 @@
+# Publiserer web/ (Web Bluetooth-appen) på GitHub Pages ved hver push til main som endrer web/.
+name: Nettside
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v6
+      - name: Versjon i appen
+        # Byggnummeret (run_number) øker for hver publisering og er uavhengig av git-historikken.
+        run: |
+          N="${{ github.run_number }}"
+          D=$(date -u +%Y-%m-%d)
+          sed -i "s/const APP_VERSION = \"dev\";/const APP_VERSION = \"$N\";/; s/const APP_BUILT = \"\";/const APP_BUILT = \"$D\";/" web/index.html
+          grep -q "APP_VERSION = \"$N\"" web/index.html
+          grep -q "APP_BUILT = \"$D\"" web/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web
+      - id: deployment
+        uses: actions/deploy-pages@v5

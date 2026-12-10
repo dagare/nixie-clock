@@ -1,0 +1,23 @@
+[package]
+name = "nixie-boot"
+version = "1.0.0"
+edition = "2021"
+description = "Bootloader for nixie-klokka: embassy-boot (A/B med tilbakerulling) + USB DFU"
+license = "MIT"
+
+[dependencies]
+embassy-nrf = { version = "0.11", default-features = false, features = ["nrf52840", "rt", "unstable-pac"] }
+embassy-boot-nrf = { version = "0.12", default-features = false }
+embassy-boot = { version = "0.7", default-features = false }
+embassy-usb = { version = "0.6", default-features = false }
+embassy-usb-dfu = { version = "0.3", default-features = false, features = ["dfu"] }
+embassy-sync = "0.8"
+embassy-futures = "0.1.2"
+cortex-m = { version = "0.7.6", features = ["inline-asm", "critical-section-single-core"] }
+cortex-m-rt = "0.7"
+
+[profile.release]
+codegen-units = 1
+debug = 2
+lto = true
+opt-level = "s"

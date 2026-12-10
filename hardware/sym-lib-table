@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "nixie")(type "KiCad")(uri "${KIPRJMOD}/nixie.kicad_sym")(options "")(descr "Egne symboler: IN-14"))
+)

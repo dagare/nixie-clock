@@ -1,0 +1,5 @@
+#VRML V2.0 utf8
+# Generert av hardware/tools/gen_models.py
+Transform { translation 0.0000 0.0000 0.1575 children Shape { appearance Appearance { material Material { diffuseColor 0.100 0.250 0.550 emissiveColor 0.000 0.000 0.000 specularColor 0.6 0.6 0.6 shininess 0.3 transparency 0.0 } } geometry Box { size 5.1181 7.0866 0.3150 } } }
+Transform { translation 0.0000 0.5906 0.7480 children Shape { appearance Appearance { material Material { diffuseColor 0.750 0.760 0.780 emissiveColor 0.000 0.000 0.000 specularColor 0.6 0.6 0.6 shininess 0.8 transparency 0.0 } } geometry Box { size 4.1339 4.9213 0.8661 } } }
+Transform { translation 0.0000 -2.5591 0.5512 children Shape { appearance Appearance { material Material { diffuseColor 0.850 0.700 0.300 emissiveColor 0.000 0.000 0.000 specularColor 0.6 0.6 0.6 shininess 0.8 transparency 0.0 } } geometry Box { size 0.7874 0.7874 0.4724 } } }
