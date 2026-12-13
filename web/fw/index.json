@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.8",
+    "file": "nixie-firmware-1.8.bin",
+    "size": 282200,
+    "crc32": "ce41383e",
+    "date": "2026-12-13",
+    "notes": "Superkondensatoren lades raskere (2 kΩ): holder tiden etter ca. 5 min med strøm, full etter ca. 35 min"
+  },
+  {
     "version": "1.7",
     "file": "nixie-firmware-1.7.bin",
     "size": 282200,

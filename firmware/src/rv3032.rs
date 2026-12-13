@@ -6,7 +6,7 @@
 //! * EEADDR/EEDATA/EECMD 0x3D–0x3F, konfigurasjon (med RAM-speil) C0h–CAh, bruker-EEPROM CBh–EAh
 //!
 //! Backup: superkondensatoren på VBACKUP lades av den innebygde ladepumpen (TCM 3,0 V) gjennom
-//! 7 kΩ, med Level Switching Mode. Manualen krever at backup-byttet er slått av (BSM = 00) i
+//! 2 kΩ (fra firmware 1.8, før 7 kΩ), med Level Switching Mode. Manualen krever at backup-byttet er slått av (BSM = 00) i
 //! RAM-speilet mens EEPROM-en leses eller skrives; det gjør `with_ee`.
 
 use embassy_time::Timer;
@@ -39,8 +39,8 @@ mod bits {
     pub const EERD: u8 = 1 << 2;
     /// PMU: BSM-feltet (bit 5:4)
     pub const BSM_MASK: u8 = 0b11 << 4;
-    /// PMU ønsket: NCLKE = 1 (CLKOUT av), BSM = 10 (LSM), TCR = 10 (7 kΩ), TCM = 10 (3,0 V)
-    pub const PMU_WANT: u8 = (1 << 6) | (0b10 << 4) | (0b10 << 2) | 0b10;
+    /// PMU ønsket: NCLKE = 1 (CLKOUT av), BSM = 10 (LSM), TCR = 01 (2 kΩ: τ ≈ 7 min med 0,22 F), TCM = 10 (3,0 V)
+    pub const PMU_WANT: u8 = (1 << 6) | (0b10 << 4) | (0b01 << 2) | 0b10;
 }
 
 mod cmd {
@@ -139,7 +139,7 @@ impl<I: I2c> Rv3032<I> {
         self.ee_cmd(cmd::WRITE_ONE).await
     }
 
-    /// Slår på trickle-lading av superkondensatoren (ladepumpe 3,0 V, 7 kΩ), Level Switching
+    /// Slår på trickle-lading av superkondensatoren (ladepumpe 3,0 V, 2 kΩ), Level Switching
     /// Mode og slår av CLKOUT. Skrives bare til EEPROM hvis verdien må endres; RAM-speilet
     /// settes alltid, så innstillingen gjelder med en gang.
     pub async fn configure_backup(&mut self) -> Result<(), I::Error> {

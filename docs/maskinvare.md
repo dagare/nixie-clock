@@ -243,10 +243,12 @@ C7094) is in stock and mounted by JLCPCB. It is the same approach as EEVblog's "
   7 CLKOUT, 8 SCL. The symbol is in `nixie.kicad_sym` (made by `tools/gen_symbols.py`).
 * **VBACKUP** is connected to a supercapacitor, **C23 = 0.22 F / 5.5 V** (coin type lying flat on the
   board, about Ø13.5 × 5.5 mm, 5 mm pin spacing).
-* The firmware (`firmware/src/rv3032.rs`) sets EEPROM PMU (C0h) to 0x6A: Level Switching Mode,
-  trickle charging from the built-in charge pump at **3.0 V** through **7 kΩ** (minus about 0.25 V
+* The firmware (`firmware/src/rv3032.rs`) sets EEPROM PMU (C0h) to 0x66: Level Switching Mode,
+  trickle charging from the built-in charge pump at **3.0 V** through **2 kΩ** (minus about 0.25 V
   across the Schottky diode), and CLKOUT off. The backup current is about 160 nA, so 0.22 F keeps time
   for about 3–4 weeks without power (the RV-3028 used 45 nA).
+  With 2 kΩ (τ ≈ 7 min) the capacitor holds the time after about 5 minutes with power and is full
+  after about 35 minutes. Firmware before 1.8 used 7 kΩ (τ ≈ 26 min, about 2 hours to full).
 * The settings are stored in the user EEPROM (CBh–EAh). The manual requires backup switchover to be
   disabled (BSM = 00 in the RAM mirror) while the EEPROM is read or written, so the driver does that
   temporarily.
