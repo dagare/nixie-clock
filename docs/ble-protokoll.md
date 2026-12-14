@@ -63,7 +63,7 @@ Service: `8f1e0001-5a2b-4c3d-9e4f-6a7b8c9d0e1f`
 The clock sends a notify when a flag, the PD data or the brightness changes, or when VBUS changes by
 more than 150 mV or the 170 V rail by more than 0.5 V.
 
-### Settings: `8f1e0003-5a2b-4c3d-9e4f-6a7b8c9d0e1f` (read, write), 12 bytes
+### Settings: `8f1e0003-5a2b-4c3d-9e4f-6a7b8c9d0e1f` (read, write), 14 bytes
 
 | Byte | Field | Notes |
 |---|---|---|
@@ -76,11 +76,15 @@ more than 150 mV or the 170 V rail by more than 0.5 V.
 | 8–9 | 170 V rail | target voltage in 0.1 V, u16 LE, 1450–1850 (145–185 V) |
 | 10 | time zone | standard time in quarter hours from UTC, i8, −48…56. Oslo: 4 (UTC+1) |
 | 11 | date display | minutes between each time, 0 = off (default). Shown at second 30, not when the tubes are off at night. Firmware before 1.2 ignores the field |
+| 12–13 | PWM frequency | brightness PWM in Hz, u16 LE, 100–2000 (default 1000). From firmware 1.9 |
 
-* The brightness is PWM on G/BL to the drivers (1 kHz). The percentage is perceptual: the driver is
-  on (p/100)² of the time.
+* The brightness is PWM on G/BL to the drivers, at the frequency in bytes 12–13 (1 kHz before
+  firmware 1.9). The percentage is perceptual: the driver is on (p/100)² of the time. The tubes
+  strike again on every pulse, so a lower frequency means fewer strikes and longer pulses at low
+  brightness.
 * Older clients may write 8 bytes. Then the 170 V rail is set to the default value of 160.0 V.
 * 8 or 10 bytes give Oslo time (UTC+1) with EU DST.
+* 8, 10 or 12 bytes give 1000 Hz PWM. Firmware 1.2–1.8 reads and writes 12 bytes.
 * Values out of range are rejected with ATT error `0x13`.
 * The date display is a band scrolled to the left, one tube per 150 ms: `0000` (0.6 s), `DD.MM`
   (2.5 s), `0000`, `YYYY` (2.5 s), `0000`, and finally the clock. The whole display takes about 8 s.

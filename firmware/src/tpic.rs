@@ -15,7 +15,10 @@ use embassy_nrf::spim::Spim;
 use embassy_time::Timer;
 use nixie_core::display::{encode_frame, Frame, FRAME_BYTES};
 
-/// PWM-periode i tellerverdier (1 MHz / 1000 = 1 kHz).
+/// PWM-telleren går på 1 MHz. Perioden (COUNTERTOP) er 1 MHz / frekvens: 1000 ved 1 kHz,
+/// 10 000 ved 100 Hz. Maks er 32 767, så frekvensen må være minst 31 Hz.
+pub const PWM_CLOCK_HZ: u32 = 1_000_000;
+/// Startverdi: 1 kHz.
 pub const PWM_TOP: u16 = 1000;
 
 pub struct Tpic<'d> {
@@ -24,11 +27,12 @@ pub struct Tpic<'d> {
     bl: SimplePwm<'d>,
     last: Option<[u8; FRAME_BYTES]>,
     last_brightness: Option<u8>,
+    top: u16,
 }
 
 impl<'d> Tpic<'d> {
     pub fn new(spi: Spim<'d>, le: Output<'d>, bl: SimplePwm<'d>) -> Self {
-        let mut s = Self { spi, le, bl, last: None, last_brightness: None };
+        let mut s = Self { spi, le, bl, last: None, last_brightness: None, top: PWM_TOP };
         s.set_brightness(0);
         s
     }
@@ -50,13 +54,28 @@ impl<'d> Tpic<'d> {
         self.last = Some(bytes);
     }
 
+    /// PWM-frekvens i Hz. Hver periode tenner rørene på nytt, så lavere frekvens gir færre
+    /// tenninger og lengre på-tid ved lav lysstyrke.
+    pub fn set_frequency(&mut self, hz: u16) {
+        let top = (PWM_CLOCK_HZ / hz.max(31) as u32).min(32_767) as u16;
+        if top == self.top {
+            return;
+        }
+        self.bl.set_max_duty(top);
+        self.top = top;
+        // Pulsbredden er regnet i tellerverdier, så den må regnes ut på nytt.
+        if let Some(p) = self.last_brightness.take() {
+            self.set_brightness(p);
+        }
+    }
+
     /// Lysstyrke 0–100 %. Kvadratisk kurve gir jevnere opplevd dimming.
     pub fn set_brightness(&mut self, percent: u8) {
         let p = percent.min(100);
         if self.last_brightness == Some(p) {
             return;
         }
-        let on = (p as u32 * p as u32 * PWM_TOP as u32 / 10_000) as u16;
+        let on = (p as u32 * p as u32 * self.top as u32 / 10_000) as u16;
         // normal(x): utgangen er lav mens telleren < x. G er aktiv lav → x/TOP andel «på».
         self.bl.set_duty(0, DutyCycle::normal(on));
         self.last_brightness = Some(p);

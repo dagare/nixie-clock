@@ -104,7 +104,7 @@ has no power inductors in the basic library, so a buck always brings an extended
   for lifetime: film does not dry out like electrolytics, and sings much less than ceramic. At about
   94 kHz and 14 mA the ripple is about 0.16 V. It sits on the component side between N2 and N3, with
   pin 1 directly on the 170 V trace on In1. It is about 22 mm to D2, so C17 (100 nF) should sit at D2
-  and take the fast current pulses. The HV_BL dimming (1 kHz) gives a few volts of ripple on 170 V
+  and take the fast current pulses. The HV_BL dimming (1 kHz by default, 100–2000 Hz from the app) gives a few volts of ripple on 170 V
   with 1 µF. It is harmless, but if you want it smoother, the PWM frequency can be raised.
 * Feedback: 170 V → the controller's reference. Four series resistors, all basic parts at JLCPCB:
   R6 and R7 470 kΩ (0805, about 72 V each, below 150 V for 0805), R8 100 kΩ (1206) and R9 68 kΩ
@@ -234,6 +234,18 @@ C7094) is in stock and mounted by JLCPCB. It is the same approach as EEVblog's "
   front. On the board, 7/8 face the lower long edge (+y in KiCad).
 * Power budget: 4 × 2.5 mA × 170 V ≈ 1.7 W. With the boost (~85 %) and logic this becomes
   **about 2.5 W, i.e. ≈ 0.2 A at 12 V**. The firmware requires a PDO of at least 0.5 A.
+  * **Measured** (2026-12-14, USB meter, 20 V in, 170–172 V rail):
+
+    | Display | Meter | Web page estimate |
+    |---|---|---|
+    | All tubes off (HV on) | 0.00 A (under 5 mA) | 0.1 W |
+    | Four digits, 50 % brightness | about 0.9 W (40–50 mA) | 0.89 W |
+    | Four digits, 100 % brightness | 2.2–2.3 W (100–110 mA) | 2.28 W |
+
+    The logic and the idle boost draw almost nothing. The tube current follows
+    (V_hv − 136 V) / 14.7 kΩ ≈ 2.3 mA per tube times the PWM duty, as calculated above, plus about
+    0.38 mA per lit tube at any brightness (probably the tube striking again on every 1 kHz PWM
+    pulse). At 12 V in, 100 % is about 0.19 A.
 
 ## RTC: RV-3032-C7
 
@@ -278,7 +290,7 @@ P0.09/P0.10 (NFC) and P0.18 (reset).
 | HV_SCK | P0.13 | SPIM2 → CD40109B |
 | HV_DIN | P0.15 | SPIM2 MOSI → CD40109B |
 | HV_LE | P0.17 | GPIO → CD40109B, 100k pulldown |
-| HV_BL | P0.20 | PWM0, 1 kHz → CD40109B, 100k pulldown |
+| HV_BL | P0.20 | PWM0, 100–2000 Hz (default 1 kHz) → CD40109B, 100k pulldown |
 | HV_EN | P0.22 | Boost enable, 100k pulldown |
 | HV_PWM | P0.28 | PWM1, 16 kHz → R37/C18 → R43/C29 → R11 → FBX (170 V adjustment) |
 | PD_ALERT | P0.24 | STUSB4500 ALERT (10k pull-up) |

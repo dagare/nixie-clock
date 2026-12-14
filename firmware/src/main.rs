@@ -411,6 +411,7 @@ async fn display_task(mut tubes: tpic::Tpic<'static>, i2c: SharedI2c) {
         };
 
         tubes.show(&frame).await;
+        tubes.set_frequency(settings.pwm_hz);
         tubes.set_brightness(brightness);
         state::set(&state::DISPLAY_DARK, brightness == 0);
         state::update_status(|s| {

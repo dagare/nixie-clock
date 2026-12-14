@@ -83,17 +83,23 @@ pub mod command {
     pub const SHOW_PI: u8 = 0xA3;
 }
 
-pub const FW_VERSION: (u8, u8) = (1, 8);
+pub const FW_VERSION: (u8, u8) = (1, 9);
 
 // ---------------------------------------------------------------------------
-// Settings (les/skriv), 12 byte (8 og 10 byte fra eldre klienter godtas)
+// Settings (les/skriv), 14 byte (8, 10 og 12 byte fra eldre klienter godtas)
 // ---------------------------------------------------------------------------
 
-pub const SETTINGS_LEN: usize = 12;
+pub const SETTINGS_LEN: usize = 14;
 /// Lengden før 170 V-innstillingen kom med.
 pub const SETTINGS_LEN_V1: usize = 8;
 /// Lengden før tidssonen kom med.
 pub const SETTINGS_LEN_V2: usize = 10;
+/// Lengden før PWM-frekvensen kom med (firmware 1.2–1.8).
+pub const SETTINGS_LEN_V3: usize = 12;
+/// PWM-frekvens for lysstyrken (G/BL) i Hz. Lavere frekvens gir færre tenninger av rørene.
+pub const PWM_HZ_DEFAULT: u16 = 1000;
+pub const PWM_HZ_MIN: u16 = 100;
+pub const PWM_HZ_MAX: u16 = 2000;
 /// Tidssone (normaltid) i kvarter fra UTC. Oslo: +4 (UTC+1).
 pub const TZ_DEFAULT_Q: i8 = 4;
 pub const TZ_MIN_Q: i8 = -48;
@@ -140,6 +146,8 @@ pub struct Settings {
     pub tz_q: i8,
     /// Minutter mellom hver datovisning (DD.MM, så ÅÅÅÅ), 0 = av
     pub date_interval_min: u8,
+    /// PWM-frekvens for lysstyrken i Hz (100–2000)
+    pub pwm_hz: u16,
 }
 
 impl Default for Settings {
@@ -154,6 +162,7 @@ impl Default for Settings {
             hv_target_dv: HV_TARGET_DEFAULT_DV,
             tz_q: TZ_DEFAULT_Q,
             date_interval_min: 0,
+            pwm_hz: PWM_HZ_DEFAULT,
         }
     }
 }
@@ -167,6 +176,7 @@ impl Settings {
         let s = (self.night_start / 60, self.night_start % 60);
         let e = (self.night_end / 60, self.night_end % 60);
         let hv = self.hv_target_dv.to_le_bytes();
+        let hz = self.pwm_hz.to_le_bytes();
         [
             self.brightness,
             self.flags,
@@ -180,24 +190,30 @@ impl Settings {
             hv[1],
             self.tz_q as u8,
             self.date_interval_min,
+            hz[0],
+            hz[1],
         ]
     }
 
     /// Dekoder og validerer. Returnerer `None` ved feil lengde eller verdier
-    /// utenfor gyldig område. 8 byte (uten 170 V) gir standardspenningen, og 8 eller 10 byte (uten
-    /// tidssone) gir Oslo-tid med EU-sommertid.
+    /// utenfor gyldig område. 8 byte (uten 170 V) gir standardspenningen, 8 eller 10 byte (uten
+    /// tidssone) gir Oslo-tid med EU-sommertid, og under 14 byte gir 1 kHz PWM.
     pub fn decode(b: &[u8]) -> Option<Self> {
         let (hv_target_dv, tz_q) = match b.len() {
             SETTINGS_LEN_V1 => (HV_TARGET_DEFAULT_DV, TZ_DEFAULT_Q),
             SETTINGS_LEN_V2 => (u16::from_le_bytes([b[8], b[9]]), TZ_DEFAULT_Q),
-            SETTINGS_LEN => (u16::from_le_bytes([b[8], b[9]]), b[10] as i8),
+            SETTINGS_LEN_V3 | SETTINGS_LEN => (u16::from_le_bytes([b[8], b[9]]), b[10] as i8),
             _ => return None,
         };
         if !(TZ_MIN_Q..=TZ_MAX_Q).contains(&tz_q) {
             return None;
         }
         // Eldre klienter kjenner ikke sommertidsflagget: behold standarden (på).
-        let flags = if b.len() < SETTINGS_LEN { b[1] | settings_flags::EU_DST } else { b[1] };
+        let flags = if b.len() < SETTINGS_LEN_V3 { b[1] | settings_flags::EU_DST } else { b[1] };
+        let pwm_hz = if b.len() >= SETTINGS_LEN { u16::from_le_bytes([b[12], b[13]]) } else { PWM_HZ_DEFAULT };
+        if !(PWM_HZ_MIN..=PWM_HZ_MAX).contains(&pwm_hz) {
+            return None;
+        }
         if !(HV_TARGET_MIN_DV..=HV_TARGET_MAX_DV).contains(&hv_target_dv) {
             return None;
         }
@@ -213,7 +229,8 @@ impl Settings {
             acp_interval_min: b[7],
             hv_target_dv,
             tz_q,
-            date_interval_min: if b.len() >= SETTINGS_LEN { b[11] } else { 0 },
+            date_interval_min: if b.len() >= SETTINGS_LEN_V3 { b[11] } else { 0 },
+            pwm_hz,
         })
     }
 
@@ -366,6 +383,26 @@ mod tests {
         assert_eq!(Settings::decode(&[0; 7]), None);
         let mut bad = s.encode();
         bad[0] = 101;
+        assert_eq!(Settings::decode(&bad), None);
+    }
+
+    #[test]
+    fn settings_pwm_hz() {
+        let mut s = Settings::default();
+        assert_eq!(s.pwm_hz, 1000);
+        s.pwm_hz = 200;
+        let b = s.encode();
+        assert_eq!(Settings::decode(&b), Some(s));
+        // Firmware 1.2–1.8 og eldre klienter (12 byte): 1 kHz, resten beholdes
+        let old = Settings::decode(&b[..SETTINGS_LEN_V3]).unwrap();
+        assert_eq!(old.pwm_hz, PWM_HZ_DEFAULT);
+        assert_eq!(old.tz_q, s.tz_q);
+        assert_eq!(old.flags, s.flags);
+        // Utenfor området avvises
+        let mut bad = b;
+        bad[12..14].copy_from_slice(&50u16.to_le_bytes());
+        assert_eq!(Settings::decode(&bad), None);
+        bad[12..14].copy_from_slice(&2500u16.to_le_bytes());
         assert_eq!(Settings::decode(&bad), None);
     }
 

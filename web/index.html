@@ -255,8 +255,8 @@
   <section class="panel">
     <h2>Display</h2>
     <div class="row"><div><label for="brightness">Brightness</label>
-        <div class="muted">PWM dimming: the tubes are switched on and off 1000 times a second (1 kHz on G/BL to the drivers).
-          The percentage follows the eye (quadratic), so 50 % means on about 25 % of the time.</div></div>
+        <div class="muted">PWM dimming: the tubes are switched on and off many times a second (G/BL to the drivers, the
+          frequency is set below). The percentage follows the eye (quadratic), so 50 % means on about 25 % of the time.</div></div>
       <div class="ctl">
         <div class="stepper" data-target="brightness" data-min="0" data-max="100">
           <button type="button" data-d="-10">−10</button><button type="button" data-d="-1">−1</button>
@@ -264,6 +264,19 @@
           <button type="button" data-d="1">+1</button><button type="button" data-d="10">+10</button>
         </div>
         <div class="presets" data-target="brightness"><button type="button" data-v="5">5</button><button type="button" data-v="15">15</button><button type="button" data-v="30">30</button><button type="button" data-v="50">50</button><button type="button" data-v="75">75</button><button type="button" data-v="100">100</button></div>
+      </div></div>
+    <div class="row"><div><label for="pwmHz">PWM frequency</label>
+        <div class="muted">How many times a second the tubes are switched on and off. The tubes strike again on every
+          pulse, which costs a little power. A lower frequency gives fewer strikes and longer pulses, so low brightness
+          is steadier. Below about 150 Hz the tubes may flicker, and phone cameras can show stripes.
+          <span id="pwmNote"></span></div></div>
+      <div class="ctl">
+        <div class="stepper" data-target="pwmHz" data-min="100" data-max="2000">
+          <button type="button" data-d="-100">−100</button><button type="button" data-d="-10">−10</button>
+          <input type="number" id="pwmHz" min="100" max="2000" step="10" inputmode="numeric"><span class="unit">Hz</span>
+          <button type="button" data-d="10">+10</button><button type="button" data-d="100">+100</button>
+        </div>
+        <div class="presets" data-target="pwmHz"><button type="button" data-v="100">100</button><button type="button" data-v="200">200</button><button type="button" data-v="300">300</button><button type="button" data-v="500">500</button><button type="button" data-v="1000">1000</button><button type="button" data-v="2000">2000</button></div>
       </div></div>
     <div class="row"><label for="h24">24-hour clock</label><label class="switch"><input type="checkbox" id="h24"><span></span></label></div>
     <div class="row"><label for="lzero">Show leading zero (09:05)</label><label class="switch"><input type="checkbox" id="lzero"><span></span></label></div>
@@ -471,6 +484,7 @@ function decodeSettings(dv) {
     hvTarget: dv.byteLength >= 10 ? dv.getUint16(8, true) / 10 : HV_DEFAULT,
     tzQ: dv.byteLength >= 12 ? dv.getInt8(10) : TZ_DEFAULT_Q,   // quarter hours from UTC
     dateInterval: dv.byteLength >= 12 ? dv.getUint8(11) : 0,    // minutes, 0 = off
+    pwmHz: dv.byteLength >= 14 ? dv.getUint16(12, true) : 1000, // firmware before 1.9: fixed 1 kHz
     len: dv.byteLength,
   };
 }
@@ -491,13 +505,13 @@ addEventListener("offline", renderAppVersion);
 
 let deviceFw = null;     // the version the clock reports in status, e.g. "1.1"
 let dfuBusy = false;
-let settingsLen = 12;    // 8 or 10 if the clock has older firmware
+let settingsLen = 14;    // 8, 10 or 12 if the clock has older firmware
 function encodeSettings(s) {
   const hv = Math.round(s.hvTarget * 10);
   const b = [
     s.brightness, s.flags, Math.floor(s.nightStart / 60), s.nightStart % 60,
     Math.floor(s.nightEnd / 60), s.nightEnd % 60, s.nightBrightness, s.acpInterval,
-    hv & 0xff, hv >> 8, s.tzQ & 0xff, s.dateInterval & 0xff,
+    hv & 0xff, hv >> 8, s.tzQ & 0xff, s.dateInterval & 0xff, s.pwmHz & 0xff, s.pwmHz >> 8,
   ];
   return new Uint8Array(b.slice(0, settingsLen));
 }
@@ -532,21 +546,29 @@ function renderTubes() {
 
 // Estimated input power. The board has no current measurement (the STUSB4500 does not measure
 // current), so this is calculated from the input voltage, brightness and the 170 V rail:
-// * Logic: the LDOs draw about 25 mA straight from VBUS (nRF, RTC, drivers, STUSB4500).
-// * Tubes: (V_hv − sustaining voltage) / 14.7 kΩ per tube, with a sustaining voltage of about
-//   135 V for the IN-14, four tubes, times the PWM duty (p/100)². Plus about 0.1 mA in the dividers.
-// * Boost: 85 % efficiency and about 50 mW in the controller itself.
-// The dots, the digit shown and the age of the tubes give a few percent of error.
+// * Logic: about 3 mA straight from VBUS (nRF, RTC, drivers, STUSB4500 and the LDOs).
+// * Tubes: (V_hv − 136 V) / 14.7 kΩ per lit tube (136 V is the IN-14 sustaining voltage), times
+//   the PWM duty (p/100)². On top of that about 0.38 mA per lit tube at 1 kHz and any brightness
+//   above 0, assumed to be the tube striking again on every PWM pulse, so it scales with the PWM
+//   frequency (not yet confirmed by a measurement at another frequency). Plus about 0.1 mA in the
+//   dividers.
+//   In manual control only the tubes showing a digit count.
+// * Boost: 85 % efficiency and about 30 mW in the controller itself.
+// Fitted to a USB meter on 2026-12-14 (20 V in, 170–172 V): all tubes off 0.00 A (under 5 mA),
+// four digits at 50 % about 0.9 W and at 100 % 2.2–2.3 W. The model gives 0.1, 0.89 and 2.28 W.
+// The meter shows whole 10 mA (0.2 W at 20 V), so expect about ±0.2 W.
 function estimatePower(s) {
   const vin = s.vbusMv / 1000;
   if (!(vin > 1)) return null;
-  let w = vin * 0.025;
+  let w = vin * 0.003;
   if (s.flags & ST.HV_ON) {
     const vhv = s.hvDv ? s.hvDv / 10 : 160;
     const duty = (s.brightness / 100) ** 2;
-    const tubeMa = Math.max(0, vhv - 135) / 14.7;
-    const hvMa = 4 * tubeMa * duty + 0.1;
-    w += (vhv * hvMa / 1000) / 0.85 + 0.05;
+    const lit = $("manualOn").checked ? manual.filter((t) => t.d !== null).length : 4;
+    const tubeMa = Math.max(0, vhv - 136) / 14.7;
+    const strikeMa = duty > 0 ? 0.38 * (settings?.pwmHz || 1000) / 1000 : 0;
+    const hvMa = lit * (tubeMa * duty + strikeMa) + 0.1;
+    w += (vhv * hvMa / 1000) / 0.85 + 0.03;
   }
   return { w, ma: w / vin * 1000 };
 }
@@ -609,6 +631,9 @@ function protocolName(p) {
 function renderSettings(s) {
   $("brightness").value = s.brightness;
   $("hvTarget").value = s.hvTarget;
+  $("pwmHz").value = s.pwmHz;
+  $("pwmHz").closest(".row").querySelectorAll("button, input").forEach((el) => { el.disabled = s.len < 14; });
+  $("pwmNote").textContent = s.len < 14 ? "Needs firmware 1.9 or newer (older firmware uses 1000 Hz)." : "";
   $("hvTarget").closest(".row").querySelectorAll("button, input").forEach((el) => { el.disabled = s.len < 10; });
   if (s.len < 10) $("hvMeasured").textContent = "Needs newer firmware";
   $("tz").value = s.tzQ;
@@ -659,6 +684,7 @@ function readForm() {
     hvTarget: +$("hvTarget").value || HV_DEFAULT,
     tzQ: +$("tz").value,
     dateInterval: +$("dateInt").value,
+    pwmHz: +$("pwmHz").value || 1000,
   };
 }
 
@@ -848,7 +874,7 @@ async function connect() {
     log(`Connected to ${device.name || "the clock"}`);
 
     settings = decodeSettings(await chars.settings.readValue());
-    settingsLen = settings.len >= 12 ? 12 : settings.len >= 10 ? 10 : 8;
+    settingsLen = settings.len >= 14 ? 14 : settings.len >= 12 ? 12 : settings.len >= 10 ? 10 : 8;
     renderSettings(settings);
 
     renderStatus(decodeStatus(await chars.status.readValue()));
@@ -1154,7 +1180,7 @@ async function uploadFirmware(fw, label, extra = "") {
 
 // ------------------------------------------------------------------ demo (?demo)
 function startDemo() {
-  settings = { brightness: 80, flags: SF.H24 | SF.ACP_NIGHT | SF.LEADING_ZERO | SF.NIGHT | SF.EU_DST, nightStart: 1380, nightEnd: 390, nightBrightness: 10, acpInterval: 15, hvTarget: 160, tzQ: 4, dateInterval: 10, len: 12 };
+  settings = { brightness: 80, flags: SF.H24 | SF.ACP_NIGHT | SF.LEADING_ZERO | SF.NIGHT | SF.EU_DST, nightStart: 1380, nightEnd: 390, nightBrightness: 10, acpInterval: 15, hvTarget: 160, tzQ: 4, dateInterval: 10, pwmHz: 1000, len: 14 };
   renderSettings(settings);
   renderStatus({ vbusMv: 14960, pdMv: 15000, pdMaxMa: 2000, pdoMask: 1 | 2 | 8 | 16, flags: ST.HV_ON | ST.INPUT_OK | ST.PD_ACTIVE | ST.RTC_VALID, protocol: 1 | 2 | 8, brightness: 80, fw: "1.7", hvDv: 1698 });
   $("syncBtn").disabled = false; $("dfuBtn").disabled = false; $("acpNow").disabled = false; $("connect").textContent = "Disconnect";

@@ -11,7 +11,7 @@
 
 use embassy_time::Timer;
 use embedded_hal_async::i2c::I2c;
-use nixie_core::protocol::{Settings, SETTINGS_LEN, SETTINGS_LEN_V2};
+use nixie_core::protocol::{Settings, SETTINGS_LEN, SETTINGS_LEN_V2, SETTINGS_LEN_V3};
 use nixie_core::time::{from_rtc_regs, to_rtc_regs, DateTime};
 
 pub const ADDR: u8 = 0x51;
@@ -162,8 +162,8 @@ impl<I: I2c> Rv3032<I> {
             if buf[0] != SETTINGS_MAGIC {
                 return Ok(None);
             }
-            // Nyeste format først, deretter 10 byte fra firmware uten tidssone.
-            Ok([SETTINGS_LEN, SETTINGS_LEN_V2].into_iter().find_map(|len| {
+            // Nyeste format først, deretter 12 byte (uten PWM-frekvens) og 10 byte (uten tidssone).
+            Ok([SETTINGS_LEN, SETTINGS_LEN_V3, SETTINGS_LEN_V2].into_iter().find_map(|len| {
                 let body = &buf[1..=len];
                 (checksum(body) == buf[len + 1]).then(|| Settings::decode(body)).flatten()
             }))

@@ -6,7 +6,7 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::signal::Signal;
 use nixie_core::display::Frame;
-use nixie_core::protocol::{Settings, Status, HV_TARGET_DEFAULT_DV, TZ_DEFAULT_Q};
+use nixie_core::protocol::{Settings, Status, HV_TARGET_DEFAULT_DV, PWM_HZ_DEFAULT, TZ_DEFAULT_Q};
 use nixie_core::time::DateTime;
 
 type M = CriticalSectionRawMutex;
@@ -22,6 +22,7 @@ pub static SETTINGS: Mutex<M, Cell<Settings>> = Mutex::new(Cell::new(Settings {
     hv_target_dv: HV_TARGET_DEFAULT_DV,
     tz_q: TZ_DEFAULT_Q,
     date_interval_min: 0,
+    pwm_hz: PWM_HZ_DEFAULT,
 }));
 
 /// BLE → visning: manuelt bilde fra appen (`None` = vanlig klokke). Nullstilles ved frakobling.
