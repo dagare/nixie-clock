@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.9",
+    "file": "nixie-firmware-1.9.bin",
+    "size": 282216,
+    "crc32": "28c915b5",
+    "date": "2026-12-14",
+    "notes": "Adjustable PWM frequency for the brightness (100–2000 Hz, default 1000) under Display in the app. Not yet tested on the board."
+  },
+  {
     "version": "1.8",
     "file": "nixie-firmware-1.8.bin",
     "size": 282200,
