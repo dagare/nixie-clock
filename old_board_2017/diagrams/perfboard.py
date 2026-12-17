@@ -28,13 +28,13 @@ ROW = "ABCDEFGHIJKLMNOPQRSTUVWX"
 LEFT = ["A0", "RSV", "RSV", "SD3", "SD2", "SD1", "CMD", "SD0", "CLK", "GND", "3V3", "EN", "RST", "GND", "VIN"]
 RIGHT = ["D0", "D1", "D2", "D3", "D4", "3V3", "GND", "D5", "D6", "D7", "D8", "RX", "TX", "GND", "3V3"]
 HL, HR, H0 = 1, 10, 1
-USED_L = {"GND", "VIN"}
+USED_L = {"GND", "VIN", "A0"}  # A0: the 170 V divider, wired to the empty A0 socket pin
 USED_R = {"D0", "D1", "D2", "D4", "D6", "D7", "D8", "GND", "3V3"}  # 3V3: only the one by D4
 # XIAO ESP32-C6 turned 180 degrees (USB-C down): 3A upper left, 9G lower right.
 XL = ["D7", "D8", "D9", "D10", "3V3", "GND", "5V"]
 XR = ["D6", "D5", "D4", "D3", "D2", "D1", "D0"]
 XCL, XCR, X0 = 3, 9, 1
-USED_X = {"D8", "D9", "D10", "3V3", "GND", "5V", "D6", "D5", "D4", "D3", "D2"}
+USED_X = {"D8", "D9", "D10", "3V3", "GND", "5V", "D6", "D5", "D4", "D3", "D2", "D0"}
 # SN74HCT04N from 4I to 7O, notch down: pin 1 bottom right (7O), pins 1-7 up column 7,
 # pins 8-14 down column 4 (pin 14 = 4O, next to the VIN row).
 DL, DR, D0 = 4, 7, 9
@@ -68,6 +68,8 @@ WIRES = [
     ("3V3", ORANGE, [xiao("3V3"), (3.5, 5.5), (9.5, 5.5), hdr("3V3", "R")]),
     ("VIN 5 V (unused inputs)", RED, [ic(9), (3.5, 10.5), (3.5, 12.5), DIODE_A]),
     ("VIN 5 V (unused inputs)", RED, [ic(11), (3.5, 12.5)]),
+    # 170 V divider (2 MΩ / 22 kΩ on the main board) comes in on the empty A0 socket pin.
+    ("170 V sense (A0 -> D0)", "#e6ab02", [hdr("A0", "L"), (1.5, 1.5), (8.5, 1.5), (8.5, 6.5), xiao("D0")]),
     ("SER", "#9467bd", [xiao("D8"), (6, 2), (6, 11), ic(5)]),
     ("RCK", "#e377c2", [xiao("D9"), (5.5, 3), (5.5, 13), ic(3)]),
     ("SRCK", "#8c564b", [xiao("D10"), (5, 4), (5, 15), ic(1)]),
@@ -96,6 +98,7 @@ def hole(p):
 
 TABLE = [
     ("NodeMCU pin", "goes to", "what"),
+    ("A0 (1A)", "XIAO D0 (GPIO0, ADC)", "170 V sense: 2 MΩ / 22 kΩ on the main board"),
     ("D0 (10A)", "XIAO D6 (bridge)", "HOUR button, RTC SQW"),
     ("D1 (10B)", "XIAO D5 (bridge)", "SCL (RTC)"),
     ("D2 (10C)", "XIAO D4 (bridge)", "SDA (RTC)"),
@@ -247,7 +250,9 @@ def legend(ax):
         seen.setdefault(net, color)
     notes = [
         "Points on half holes mean: run the wire between the pads.",
-        "The 3V3 wire crosses SER, RCK and SRCK: use insulated wire.",
+        "The 3V3 wire crosses SER, RCK, SRCK and the 170 V sense wire: use insulated wire.",
+        "170 V sense: 2 MΩ from R12's 170 V end, 22 kΩ ∥ 100 nF to GND (C14 minus); the midpoint",
+        "goes to the main board's empty A0 socket pin, and on here from 1A to XIAO D0.",
         "On the main board: leave U13 out and bridge its pads 13-12, 11-10, 9-8.",
         "The 74HCT04 inverts: dashed wires carry the inverted SER, RCK and SRCK;",
         "the firmware sends them inverted.",
