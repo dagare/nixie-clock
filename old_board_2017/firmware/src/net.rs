@@ -35,6 +35,8 @@ pub struct Status {
     pub ntp_last: Option<i64>,
     pub rtc_ok: bool,
     pub temp: Option<f32>,
+    /// Measured 170 V rail in 0.1 V (divider on XIAO D0), 0 = not measured yet.
+    pub hv_dv: u16,
 }
 
 pub fn new_wifi(modem: Modem<'static>, sysloop: EspSystemEventLoop, nvs: EspDefaultNvsPartition) -> anyhow::Result<Wifi> {

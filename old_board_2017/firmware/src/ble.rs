@@ -43,6 +43,8 @@ const ST_INPUT_OK: u8 = 1 << 1;
 const ST_RTC_VALID: u8 = 1 << 3;
 const ST_NIGHT: u8 = 1 << 4;
 const ST_ACP: u8 = 1 << 6;
+/// This is the old 2017 board: the app hides USB PD, the PWM frequency, the 170 V target and DFU.
+const ST_BOARD_2017: u8 = 1 << 7;
 
 // Settings flags (byte 1).
 const SF_24H: u8 = 1 << 0;
@@ -264,7 +266,7 @@ fn write_settings(app: &Mutex<App>, d: &[u8]) -> bool {
 }
 
 fn status_value(a: &App) -> [u8; 14] {
-    let mut flags = ST_INPUT_OK;
+    let mut flags = ST_INPUT_OK | ST_BOARD_2017;
     if a.level > 0 {
         flags |= ST_HV_ON;
     }
@@ -279,7 +281,8 @@ fn status_value(a: &App) -> [u8; 14] {
     }
     let mut v = VERSION.split('.').map(|x| x.parse::<u8>().unwrap_or(0));
     let (major, minor) = (v.next().unwrap_or(0), v.next().unwrap_or(0));
-    [0, 0, 0, 0, 0, 0, 0, flags, 0, a.level * 10, major, minor, 0, 0]
+    let hv = a.status.hv_dv.to_le_bytes();
+    [0, 0, 0, 0, 0, 0, 0, flags, 0, a.level * 10, major, minor, hv[0], hv[1]]
 }
 
 fn date_frame() -> Frame {

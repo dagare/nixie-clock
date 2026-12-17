@@ -25,6 +25,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::eventloop::EspSystemEventLoop;
+use esp_idf_svc::hal::adc::attenuation;
+use esp_idf_svc::hal::adc::oneshot::config::{AdcChannelConfig, Calibration};
+use esp_idf_svc::hal::adc::oneshot::{AdcChannelDriver, AdcDriver};
 use esp_idf_svc::hal::gpio::{Input, PinDriver, Pull};
 use esp_idf_svc::hal::i2c::{I2cConfig, I2cDriver};
 use esp_idf_svc::hal::peripherals::Peripherals;
@@ -38,6 +41,11 @@ use settings::Settings;
 use view::{Show, View};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// 170 V measurement on XIAO D0 (GPIO0): 2 MΩ from 170 V, 22 kΩ ∥ 100 nF to GND, so 170 V gives
+/// 1.85 V. `HV_CAL` corrects the resistor tolerances after one comparison with a multimeter.
+const HV_DIVIDER: f32 = (2000.0 + 22.0) / 22.0;
+const HV_CAL: f32 = 1.0;
 
 /// The RTC, shared by the display (temperature), the network loop (NTP) and the web page.
 pub static RTC: Mutex<Option<clock::Rtc>> = Mutex::new(None);
@@ -108,6 +116,35 @@ fn main() -> anyhow::Result<()> {
         frame: Frame::BLANK,
         level: 0,
     }));
+
+    // 170 V: average 32 calibrated readings every half second; report changes of 0.5 V or more.
+    let adc = AdcDriver::new(p.adc1)?;
+    let cfg = AdcChannelConfig {
+        attenuation: attenuation::adc_atten_t_ADC_ATTEN_DB_11,
+        calibration: Calibration::Curve,
+        ..Default::default()
+    };
+    let mut hv_ch = AdcChannelDriver::new(adc, p.pins.gpio0, &cfg)?;
+    let a = app.clone();
+    std::thread::Builder::new().stack_size(4 * 1024).spawn(move || loop {
+        let mut sum = 0u32;
+        let mut n = 0u32;
+        for _ in 0..32 {
+            if let Ok(mv) = hv_ch.read() {
+                sum += mv as u32;
+                n += 1;
+            }
+        }
+        if n > 0 {
+            let volts = sum as f32 / n as f32 / 1000.0 * HV_DIVIDER * HV_CAL;
+            let dv = (volts * 10.0).round().clamp(0.0, 3000.0) as u16;
+            let mut a = a.lock().unwrap();
+            if dv.abs_diff(a.status.hv_dv) >= 5 {
+                a.status.hv_dv = dv;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    })?;
 
     let min_btn = PinDriver::input(p.pins.gpio2, Pull::Up)?;
     let hour_btn = PinDriver::input(p.pins.gpio16, Pull::Up)?;
