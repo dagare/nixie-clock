@@ -46,11 +46,11 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 1.85 V in theory. Measured on the board: 170.0 V gave 1.949 V (the 2 MΩ is about 5 % low).
 /// `HV_CAL` fine-tunes against the ADC once the clock reports a value.
 const HV_DIVIDER: f32 = 170.0 / 1.949;
-const HV_CAL: f32 = 1.0;
+const HV_CAL: f32 = 169.9 / 169.3; // multimeter / app, 2026-12-17
 /// 12 V input on XIAO D1 (GPIO1): 82 kΩ from 12 V, 8.2 kΩ ∥ 100 nF to GND, so 12 V gives 1.09 V.
 /// Measured on the board: 11.62 V gave 1.048 V.
 const IN_DIVIDER: f32 = 11.62 / 1.048;
-const IN_CAL: f32 = 1.0;
+const IN_CAL: f32 = 11.59 / 11.4; // multimeter / app, 2026-12-17
 
 /// The RTC, shared by the display (temperature), the network loop (NTP) and the web page.
 pub static RTC: Mutex<Option<clock::Rtc>> = Mutex::new(None);
