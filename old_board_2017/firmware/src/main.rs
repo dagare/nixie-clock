@@ -9,8 +9,9 @@
 //!   address; hold HOUR for the setup network (15 minutes); hold both for a tube test.
 //!
 //! Pins (XIAO, see old_board_2017/README.md): SER D8 (GPIO19), RCK D9 (GPIO20), SRCK D10 (GPIO18),
-//! all three inverted by the 74HCT04; SDA D3 (GPIO21), SCL D4 (GPIO22); MIN D1 (GPIO1),
-//! HOUR D5 (GPIO23, shared with the RTC's SQW).
+//! all three inverted by the 74HCT04; SDA D4 (GPIO22), SCL D5 (GPIO23); MIN D2 (GPIO2),
+//! HOUR D6 (GPIO16, shared with the RTC's SQW). GPIO16 is UART0 TX by default, so the console runs
+//! on the USB-C port (USB Serial/JTAG) instead, see sdkconfig.defaults.
 
 mod ble;
 mod clock;
@@ -82,7 +83,7 @@ fn main() -> anyhow::Result<()> {
     let settings = settings::load(&nvs);
     clock::set_timezone(&settings.tz);
 
-    let i2c = I2cDriver::new(p.i2c0, p.pins.gpio21, p.pins.gpio22, &I2cConfig::new().baudrate(Hertz(100_000)))?;
+    let i2c = I2cDriver::new(p.i2c0, p.pins.gpio22, p.pins.gpio23, &I2cConfig::new().baudrate(Hertz(100_000)))?;
     let mut rtc = clock::Rtc::new(i2c);
     let mut rtc_ok = false;
     match rtc.read() {
@@ -108,8 +109,8 @@ fn main() -> anyhow::Result<()> {
         level: 0,
     }));
 
-    let min_btn = PinDriver::input(p.pins.gpio1, Pull::Up)?;
-    let hour_btn = PinDriver::input(p.pins.gpio23, Pull::Up)?;
+    let min_btn = PinDriver::input(p.pins.gpio2, Pull::Up)?;
+    let hour_btn = PinDriver::input(p.pins.gpio16, Pull::Up)?;
 
     // The display runs above the network tasks' default priority so dimming stays steady.
     ThreadSpawnConfiguration { name: Some(c"tubes"), priority: 10, ..Default::default() }.set()?;

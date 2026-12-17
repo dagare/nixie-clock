@@ -1,15 +1,13 @@
 """Perfboard adapter: XIAO ESP32-C6 + SN74HCT04N in place of the NodeMCU on the 2017 board.
 
-Draws old_board_2017/images/perfboard-adapter.png: the component side and the solder side (mirrored),
-on a 5 x 7 cm perfboard (18 x 24 holes, 2.54 mm).
+Draws old_board_2017/images/perfboard-adapter.png: the component side and the solder side (mirrored).
+Holes are named column number + row letter, e.g. 3A.
 
-The component side is drawn in the same orientation as the main board seen from the back (the
-NodeMCU side) with the D0/A0 end up and VIN at the bottom left, so it matches the sockets when you
-look down on them.
-
-The XIAO is turned 180 degrees (USB-C down) so that its pins line up with the NodeMCU pins they
-replace: the buttons and the RTC are straight wires, the power pins sit next to the left header and
-no wire crosses another. The USB-C plug sits high enough to reach over the 74HCT04.
+Placement: the NodeMCU headers in columns 1 and 10 (rows A..O, 9 holes = 22.86 mm apart), the XIAO
+turned 180 degrees (USB-C down) from 3A to 9G, the 74HCT04 from 4I to 7O with the notch down, and the
+100 nF ceramic in 2N-2O next to GND and VIN. XIAO D6, D5, D4, D3, D2 sit right next to NodeMCU D0, D1,
+D2, D3, D4, so those are solder bridges. 3.3 V goes to the right header's 3V3 next to D4 (10F): that
+is the only 3V3 pin with a trace to the RTC and the buttons.
 
     python3 old_board_2017/diagrams/perfboard.py      (needs matplotlib)
 """
@@ -21,24 +19,25 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
 
 OUT = Path(__file__).resolve().parent.parent / "images" / "perfboard-adapter.png"
-COLS, ROWS = 18, 24
+COLS, ROWS = 12, 17
 ROW = "ABCDEFGHIJKLMNOPQRSTUVWX"
-CUT = 18.55                                  # the rows below R can be cut off
 
-# --- placement (component side) ------------------------------------------------------------------
-# NodeMCU headers, 9 holes apart (22.86 mm), rows C..Q. Left header = NodeMCU pins 16-30, right = 15-1.
+# --- placement (component side), holes as (column, row) with row A = 1 ----------------------------
+# NodeMCU headers in columns 1 and 10 (9 holes apart, 22.86 mm), rows A..O.
+# Column 1 = NodeMCU pins 16-30 (A0 at the top), column 10 = pins 15-1 (D0 at the top).
 LEFT = ["A0", "RSV", "RSV", "SD3", "SD2", "SD1", "CMD", "SD0", "CLK", "GND", "3V3", "EN", "RST", "GND", "VIN"]
 RIGHT = ["D0", "D1", "D2", "D3", "D4", "3V3", "GND", "D5", "D6", "D7", "D8", "RX", "TX", "GND", "3V3"]
-HL, HR, H0 = 4, 13, 3                       # header columns, first row (C)
-USED_L = {"GND", "3V3", "VIN"}
-USED_R = {"D0", "D1", "D2", "D4", "D6", "D7", "D8", "GND"}
-# XIAO ESP32-C6 turned 180 degrees (USB-C down), pins in columns 5 and 11, rows B..H.
+HL, HR, H0 = 1, 10, 1
+USED_L = {"GND", "VIN"}
+USED_R = {"D0", "D1", "D2", "D4", "D6", "D7", "D8", "GND", "3V3"}  # 3V3: only the one by D4
+# XIAO ESP32-C6 turned 180 degrees (USB-C down): 3A upper left, 9G lower right.
 XL = ["D7", "D8", "D9", "D10", "3V3", "GND", "5V"]
 XR = ["D6", "D5", "D4", "D3", "D2", "D1", "D0"]
-XCL, XCR, X0 = 5, 11, 2
-USED_X = {"D8", "D9", "D10", "3V3", "GND", "5V", "D5", "D4", "D3", "D1"}
-# SN74HCT04N turned 180 degrees: pin 1 bottom right (H17 = Q8), pins 1-7 up column 8, 8-14 down column 5.
-DL, DR, D0 = 5, 8, 11
+XCL, XCR, X0 = 3, 9, 1
+USED_X = {"D8", "D9", "D10", "3V3", "GND", "5V", "D6", "D5", "D4", "D3", "D2"}
+# SN74HCT04N from 4I to 7O, notch down: pin 1 bottom right (7O), pins 1-7 up column 7,
+# pins 8-14 down column 4 (pin 14 = 4O, next to the VIN row).
+DL, DR, D0 = 4, 7, 9
 
 
 def hdr(name, side="R", nth=0):
@@ -57,60 +56,60 @@ def ic(pin):
     return (DR, D0 + 7 - pin) if pin <= 7 else (DL, D0 + pin - 8)
 
 
-DIODE_K, DIODE_A = (5, 10), (6, 10)          # 1N5819 standing up: cathode J5, anode J6
-CAP = [(3, 16), (3, 17)]                     # 100 nF: P3 to GND, Q3 to VIN
+DIODE_K, DIODE_A = (3, 9), (3, 13)          # 1N5819 lying in column 3: band (K) in 3I, anode in 3M
+CAP = [(2, 14), (2, 15)]                    # 100 nF ceramic in 2N (GND) and 2O (VIN)
 
 RED, DRED, BLACK, ORANGE = "#d62728", "#8b0000", "#222222", "#ff7f0e"
 # --- wires on the solder side: (net, colour, points in component-side grid coordinates) -----------
 # Points on half holes run between the pads.
 WIRES = [
-    ("5V to the XIAO (after the diode)", DRED, [xiao("5V"), DIODE_K]),
-    ("VIN 5 V", RED, [DIODE_A, (5.5, 10.5), (5.5, 16.5), ic(14)]),
-    ("VIN 5 V", RED, [ic(11), (5.5, 14)]),
-    ("GND", BLACK, [xiao("GND"), (4.5, 7.5), (4.5, 11.5), hdr("GND", "L", 0)]),
-    ("GND", BLACK, [ic(7), (8.5, 10.5), (12.5, 9.5), hdr("GND", "R", 0)]),
-    ("3V3", ORANGE, [xiao("3V3"), (4.5, 6.5), (3.5, 6.5), (3.5, 12.5), hdr("3V3", "L")]),
-    ("HOUR + SQW", "#2ca02c", [xiao("D5"), hdr("D0")]),
-    ("SCL", "#17becf", [xiao("D4"), hdr("D1")]),
-    ("SDA", "#1f77b4", [xiao("D3"), hdr("D2")]),
-    ("MIN", "#8fbc1f", [xiao("D1"), hdr("D4")]),
-    ("SER", "#9467bd", [xiao("D8"), (7.5, 3), (7.5, 13), ic(5)]),
-    ("RCK", "#e377c2", [xiao("D9"), (7, 4), (7, 15), ic(3)]),
-    ("SRCK", "#8c564b", [xiao("D10"), (6.5, 5), (6.5, 17), ic(1)]),
-    ("SER inverted", "#9467bd", [ic(6), (8.5, 11.5), (12.5, 11.5), hdr("D6")]),
-    ("RCK inverted", "#e377c2", [ic(4), (8.5, 13.5), (11.5, 12.5), (12.5, 12.5), hdr("D7")]),
-    ("SRCK inverted", "#8c564b", [ic(2), (8.5, 15.5), (12.5, 13.5), hdr("D8")]),
+    ("GND", BLACK, [xiao("GND"), (2.5, 6.5), (2.5, 9.5), hdr("GND", "L", 0)]),
+    ("GND", BLACK, [ic(7), (7.5, 8.5), (9.5, 8.5), hdr("GND", "R", 0)]),
+    ("3V3", ORANGE, [xiao("3V3"), (3.5, 5.5), (9.5, 5.5), hdr("3V3", "R")]),
+    ("VIN 5 V (unused inputs)", RED, [ic(9), (3.5, 10.5), (3.5, 12.5), DIODE_A]),
+    ("VIN 5 V (unused inputs)", RED, [ic(11), (3.5, 12.5)]),
+    ("SER", "#9467bd", [xiao("D8"), (6, 2), (6, 11), ic(5)]),
+    ("RCK", "#e377c2", [xiao("D9"), (5.5, 3), (5.5, 13), ic(3)]),
+    ("SRCK", "#8c564b", [xiao("D10"), (5, 4), (5, 15), ic(1)]),
+    ("SER inverted", "#9467bd", [ic(6), (8, 10), (8, 9), hdr("D6")]),
+    ("RCK inverted", "#e377c2", [ic(4), (8.5, 12), (8.5, 10), hdr("D7")]),
+    ("SRCK inverted", "#8c564b", [ic(2), (9, 14), (9, 11), hdr("D8")]),
 ]
-# Solder bridges between neighbouring holes.
+# Solder bridges between neighbouring holes: (a, b, what).
 BRIDGES = [
-    (hdr("VIN", "L"), ic(14)),               # VIN -> 74HCT04 VCC
-    (hdr("GND", "L", 0), ic(9)),             # unused input 9 -> GND
-    (hdr("GND", "L", 1), ic(13)),            # unused input 13 -> GND
-    (CAP[0], hdr("GND", "L", 1)),
-    (CAP[1], hdr("VIN", "L")),
+    (xiao("D6"), hdr("D0"), "HOUR + SQW"),
+    (xiao("D5"), hdr("D1"), "SCL"),
+    (xiao("D4"), hdr("D2"), "SDA"),
+    (xiao("D3"), hdr("D3"), "D3 (not used, harmless)"),
+    (xiao("D2"), hdr("D4"), "MIN"),
+    (xiao("5V"), (3, 8), "5V"), ((3, 8), DIODE_K, "5V"),
+    (CAP[0], hdr("GND", "L", 1), "GND"),
+    (hdr("VIN", "L"), CAP[1], "VIN"), (CAP[1], (3, 15), "VIN"), ((3, 15), ic(14), "VIN"),
+    (DIODE_A, (3, 14), "VIN"), ((3, 14), (3, 15), "VIN"),
+    (ic(13), ic(14), "unused input 13 -> VIN"),
 ]
 
 
 def hole(p):
-    return f"{ROW[int(p[1]) - 1]}{int(p[0])}"
+    return f"{int(p[0])}{ROW[int(p[1]) - 1]}"
 
 
 TABLE = [
     ("NodeMCU pin", "goes to", "what"),
-    ("VIN (Q4)", f"74HCT04 pin 14 (bridge); 1N5819 anode {hole(DIODE_A)}", "5 V from the 7805"),
-    ("", f"1N5819 cathode {hole(DIODE_K)} -> XIAO 5V", "stops USB feeding the clock"),
-    ("GND (L4, P4)", "XIAO GND; 74HCT04 pins 9 and 13", "ground"),
-    ("GND (I13)", "74HCT04 pin 7", "ground"),
-    ("3V3 (M4)", "XIAO 3V3", "feeds the RTC"),
-    ("D0 (C13)", "XIAO D5", "HOUR button, RTC SQW"),
-    ("D1 (D13)", "XIAO D4", "SCL (RTC)"),
-    ("D2 (E13)", "XIAO D3", "SDA (RTC)"),
-    ("D4 (G13)", "XIAO D1", "MIN button"),
-    ("D6 (K13)", "74HCT04 pin 6  (pin 5 <- XIAO D8)", "SER, inverted"),
-    ("D7 (L13)", "74HCT04 pin 4  (pin 3 <- XIAO D9)", "RCK, inverted"),
-    ("D8 (M13)", "74HCT04 pin 2  (pin 1 <- XIAO D10)", "SRCK, inverted"),
-    ("", "74HCT04 pin 11 -> VIN", "unused input"),
-    ("", "100 nF P3-Q3, bridged to P4 and Q4", "decoupling"),
+    ("D0 (10A)", "XIAO D6 (bridge)", "HOUR button, RTC SQW"),
+    ("D1 (10B)", "XIAO D5 (bridge)", "SCL (RTC)"),
+    ("D2 (10C)", "XIAO D4 (bridge)", "SDA (RTC)"),
+    ("D4 (10E)", "XIAO D2 (bridge)", "MIN button"),
+    ("3V3 (10F)", "XIAO 3V3", "feeds the RTC and the buttons"),
+    ("GND (10G)", "74HCT04 pin 7", "ground"),
+    ("D6 (10I)", "74HCT04 pin 6  (pin 5 <- XIAO D8)", "SER, inverted"),
+    ("D7 (10J)", "74HCT04 pin 4  (pin 3 <- XIAO D9)", "RCK, inverted"),
+    ("D8 (10K)", "74HCT04 pin 2  (pin 1 <- XIAO D10)", "SRCK, inverted"),
+    ("GND (1J)", "XIAO GND", "ground"),
+    ("GND (1N)", "100 nF (2N)", "decoupling"),
+    ("VIN (1O)", "100 nF (2O), 74HCT04 pin 14, 1N5819 anode (3M)", "5 V from the 7805"),
+    ("", "1N5819 cathode (3I) -> XIAO 5V (3G)", "stops USB feeding the clock"),
+    ("", "74HCT04 pins 9, 11, 13 -> VIN", "unused inputs"),
 ]
 
 
@@ -119,26 +118,22 @@ def mx(p, mirror):
 
 
 def board(ax, title, mirror):
-    ax.set_xlim(-2.2, COLS + 3.2)
-    ax.set_ylim(ROWS + 1.6, -1.6)
+    ax.set_xlim(-2.4, COLS + 2.6)
+    ax.set_ylim(ROWS + 1.4, -1.4)
     ax.set_aspect("equal")
     ax.axis("off")
     ax.set_title(title, fontsize=14, fontweight="bold", pad=8)
     ax.add_patch(FancyBboxPatch((0.35, 0.35), COLS + 0.3, ROWS + 0.3, boxstyle="round,pad=0,rounding_size=0.4",
                                 fc="#c8793d", ec="#7a4a22", lw=1.5, zorder=0))
-    ax.add_patch(Rectangle((0.35, CUT + 0.05), COLS + 0.3, ROWS + 0.65 - CUT - 0.05, fc="white", alpha=0.45,
-                           ec="none", zorder=1))
-    ax.plot([0.1, COLS + 0.9], [CUT, CUT], ls=(0, (4, 3)), color="#555", lw=1, zorder=2)
-    ax.text(COLS / 2 + 0.5, 21.6, "can be cut off", ha="center", fontsize=10, color="#555", zorder=2)
     for c in range(1, COLS + 1):
         for r in range(1, ROWS + 1):
             ax.add_patch(Circle(mx((c, r), mirror), 0.27, fc="#e8b27c", ec="#9b5f2c", lw=0.6, zorder=1))
             ax.add_patch(Circle(mx((c, r), mirror), 0.1, fc="#3b2a1a", zorder=1))
     for c in range(1, COLS + 1):
         x, _ = mx((c, 0), mirror)
-        ax.text(x, -0.05, str(c), ha="center", va="center", fontsize=7, color="#444")
+        ax.text(x, -0.05, str(c), ha="center", va="center", fontsize=8, color="#444")
     for r in range(1, ROWS + 1):
-        ax.text(-0.15 if not mirror else COLS + 1.15, r, ROW[r - 1], ha="center", va="center", fontsize=7,
+        ax.text(-1.9 if not mirror else COLS + 1.9, r, ROW[r - 1], ha="center", va="center", fontsize=8,
                 color="#444")
 
 
@@ -158,7 +153,7 @@ def label(ax, x, y, text, ha, size=8.5, bold=False, color="#111"):
 def header_pads(ax, mirror):
     for col, names, used in ((HL, LEFT, USED_L), (HR, RIGHT, USED_R)):
         for i, n in enumerate(names):
-            on = n in used
+            on = n in used and not (col == HR and n == "3V3" and i != RIGHT.index("3V3"))
             pad(ax, (col, H0 + i), mirror, color="#ffd34d" if on else "#d8d8d8")
             x, y = mx((col, H0 + i), mirror)
             if col == HL:
@@ -174,9 +169,7 @@ def component_side(ax):
     for col in (HL, HR):
         ax.add_patch(Rectangle((col - 0.5, H0 - 0.5), 1, 15, fc="none", ec="#111", lw=1.2, ls="--", zorder=2))
     header_pads(ax, False)
-    label(ax, 2.2, 1.4, "1x15 header\npins 16-30", "center", size=7.5)
-    label(ax, 14.6, 1.4, "1x15 header\npins 15-1", "center", size=7.5)
-    # 74HCT04 (under the XIAO's USB-C plug).
+    # 74HCT04, notch down (pin 1 bottom right).
     ax.add_patch(Rectangle((DL + 0.35, D0 - 0.8), DR - DL - 0.7, 7.6, fc="#222", ec="#000", zorder=3))
     ax.add_patch(Circle(((DL + DR) / 2, D0 + 6.8), 0.35, fc="#c8793d", ec="#000", zorder=4))
     ax.text((DL + DR) / 2, D0 + 3.2, "SN74HCT04N", ha="center", va="center", fontsize=8, color="white",
@@ -186,33 +179,33 @@ def component_side(ax):
         x, y = ic(p)
         ax.text(x + (0.42 if x == DL else -0.42), y, str(p), ha="left" if x == DL else "right", va="center",
                 fontsize=7, color="white", zorder=6)
-    label(ax, (DL + DR) / 2, D0 + 7.5, "pin 1 = Q8, notch down", "center", size=7)
+    label(ax, (DL + DR) / 2, D0 + 7.6, "pin 1 = 7O, notch down", "center", size=7)
     # XIAO, turned 180 degrees.
-    ax.add_patch(FancyBboxPatch((XCL - 0.45, X0 - 1.13), XCR - XCL + 0.9, 8.26,
+    ax.add_patch(FancyBboxPatch((XCL - 0.45, X0 - 1.0), XCR - XCL + 0.9, 8.0,
                                 boxstyle="round,pad=0,rounding_size=0.5", fc="#1d1d1d", ec="#000", lw=1, zorder=3,
                                 alpha=0.93))
-    ax.text(8, X0 + 2.6, "XIAO\nESP32-C6\n(turned 180°)", ha="center", va="center", fontsize=9.5, color="white",
-            fontweight="bold", zorder=6)
+    ax.text((XCL + XCR) / 2, X0 + 2.6, "XIAO\nESP32-C6\n(turned 180°)", ha="center", va="center", fontsize=9.5,
+            color="white", fontweight="bold", zorder=6)
     for names, col, ha, dx in ((XL, XCL, "left", 0.45), (XR, XCR, "right", -0.45)):
         for i, n in enumerate(names):
             pad(ax, (col, X0 + i), False, color="#e0c060" if n in USED_X else "#8a7a40")
             ax.text(col + dx, X0 + i, n, ha=ha, va="center", fontsize=7.5, color="white", zorder=6)
-    ax.add_patch(Rectangle((7.0, X0 + 6.4), 2.0, 1.6, fc="#b8b8b8", ec="#555", zorder=7, alpha=0.95))
-    ax.text(8, X0 + 7.2, "USB-C", ha="center", va="center", fontsize=7, color="#222", zorder=8)
-    label(ax, 10.6, X0 + 8.6, "USB-C reaches over\nthe 74HCT04", "center", size=7)
-    # Diode standing up: body over the cathode hole, anode lead bent over to the next hole.
+    ax.add_patch(Rectangle((5.0, X0 + 6.3), 2.0, 1.4, fc="#b8b8b8", ec="#555", zorder=7, alpha=0.95))
+    ax.text(6, X0 + 7.0, "USB-C", ha="center", va="center", fontsize=7, color="#222", zorder=8)
+    # Diode lying in column 3, band (cathode) at the top.
     pad(ax, DIODE_K, False)
     pad(ax, DIODE_A, False)
-    ax.add_patch(Circle(DIODE_K, 0.42, fc="#111", ec="#000", zorder=5))
-    ax.add_patch(Circle(DIODE_K, 0.42, fc="none", ec="#ddd", lw=2, zorder=6))
-    ax.plot([DIODE_K[0], DIODE_A[0]], [DIODE_K[1] - 0.1, DIODE_A[1]], color="#999", lw=1.5, zorder=5)
-    label(ax, 2.2, DIODE_K[1], "1N5819 upright\nband (K) in J5,\nanode lead J6", "center", size=6.5)
-    # Capacitor.
+    x = DIODE_K[0]
+    ax.plot([x, x], [DIODE_K[1], DIODE_A[1]], color="#999", lw=1.5, zorder=4)
+    ax.add_patch(Rectangle((x - 0.32, DIODE_K[1] + 0.9), 0.64, 2.2, fc="#111", ec="#000", zorder=5))
+    ax.add_patch(Rectangle((x - 0.32, DIODE_K[1] + 0.9), 0.64, 0.35, fc="#ddd", ec="#000", zorder=6))
+    label(ax, 1.9, DIODE_K[1] + 2.0, "1N5819\nband up\n(K 3I,\nA 3M)", "center", size=6.5)
+    # 100 nF ceramic.
     for p in CAP:
         pad(ax, p, False)
-    ax.add_patch(FancyBboxPatch((2.6, 15.65), 0.8, 1.7, boxstyle="round,pad=0,rounding_size=0.35", fc="#e8a33a",
-                                ec="#8a5a10", zorder=4))
-    label(ax, 1.6, 16.5, "100 nF", "center", size=7)
+    ax.add_patch(FancyBboxPatch((CAP[0][0] - 0.4, CAP[0][1] - 0.35), 0.8, 1.7,
+                                boxstyle="round,pad=0,rounding_size=0.35", fc="#e8a33a", ec="#8a5a10", zorder=4))
+    label(ax, CAP[0][0] + 0.1, CAP[1][1] + 1.0, "100 nF (104)", "center", size=7)
 
 
 def solder_side(ax):
@@ -230,11 +223,10 @@ def solder_side(ax):
         ax.text(x, y, str(p), ha="center", va="center", fontsize=6, zorder=7)
     for p in (DIODE_A, DIODE_K, *CAP):
         pad(ax, p, True)
-    x, y = mx(DIODE_K, True)
-    ax.text(x, y, "K", ha="center", va="center", fontsize=6, zorder=7)
-    x, y = mx(DIODE_A, True)
-    ax.text(x, y, "A", ha="center", va="center", fontsize=6, zorder=7)
-    for a, b in BRIDGES:
+    for p, t in ((DIODE_K, "K"), (DIODE_A, "A")):
+        x, y = mx(p, True)
+        ax.text(x, y, t, ha="center", va="center", fontsize=6, zorder=7)
+    for a, b, _ in BRIDGES:
         (x1, y1), (x2, y2) = mx(a, True), mx(b, True)
         ax.plot([x1, x2], [y1, y2], color="#9a9a9a", lw=7, solid_capstyle="round", zorder=4)
     for net, color, pts in WIRES:
@@ -254,14 +246,15 @@ def legend(ax):
     for net, color, _ in WIRES:
         seen.setdefault(net, color)
     notes = [
-        "No wire crosses another. Points on half holes mean: run the wire between the pads.",
+        "Points on half holes mean: run the wire between the pads.",
+        "The 3V3 wire crosses SER, RCK and SRCK: use insulated wire.",
         "On the main board: leave U13 out and bridge its pads 13-12, 11-10, 9-8.",
         "The 74HCT04 inverts: dashed wires carry the inverted SER, RCK and SRCK;",
         "the firmware sends them inverted.",
-        "Buttons: the firmware turns on the internal pull-ups on XIAO D5 and D1.",
+        "Buttons: the firmware turns on the internal pull-ups on XIAO D6 and D2.",
         "Solder the two 1x15 headers while they sit in the main board's sockets",
         "with the perfboard on top: rows 9 holes apart (22.86 mm).",
-        "Check VIN (Q4) first: it should beep through to the 7805 output.",
+        "Check VIN (1O) first: it should beep through to the 7805 output.",
     ]
     lines = 3 + len(seen) + 1 + len(TABLE) + len(notes) + 4
     step = 0.97 / lines
@@ -296,7 +289,7 @@ def legend(ax):
 
 
 def main():
-    fig = plt.figure(figsize=(30, 15), dpi=100)
+    fig = plt.figure(figsize=(28, 12), dpi=100)
     gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.1], wspace=0.04)
     component_side(fig.add_subplot(gs[0]))
     solder_side(fig.add_subplot(gs[1]))

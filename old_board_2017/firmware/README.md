@@ -57,8 +57,8 @@ ESP32-C6 and a 74HCT04 in the old NodeMCU sockets.
 | SER (data, inverted by the 74HCT04) | D8 | 19 |
 | RCK (latch, inverted) | D9 | 20 |
 | SRCK (clock, inverted) | D10 | 18 |
-| SDA / SCL (DS3231) | D3 / D4 | 21 / 22 |
-| MIN / HOUR buttons (HOUR shares its line with the RTC's SQW) | D1 / D5 | 1 / 23 |
+| SDA / SCL (DS3231) | D4 / D5 | 22 / 23 |
+| MIN / HOUR buttons (HOUR shares its line with the RTC's SQW) | D2 / D6 | 2 / 16 |
 | RF switch on / ceramic antenna | — | 3 low / 14 low |
 
 The bit order of the drivers and the tube wiring are in [`src/display.rs`](src/display.rs),

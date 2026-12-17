@@ -34,7 +34,7 @@ Source: [`diagrams/block-diagram.puml`](diagrams/block-diagram.puml).
 | U11 | MC34063, DIP-8 | Confirmed | 170 V boost controller. |
 | Q1 | IRFD220, HEXDIP-4 | Confirmed | 200 V / 0.8 Ω MOSFET: little margin at 170 V. The scans show the square pad going to the gate drive (D2, Q2) and the pad next to it to GND, so the board treats pin 1 as gate and pin 2 as source. **Check against the IRFD220 datasheet before soldering**: if the datasheet's pin 1 is the source, the part cannot be turned to fit. |
 | Q2 | MPSA55, TO-92 (PNP) | Confirmed | Empties the MOSFET gate when pin 2 turns off. The square pad (pad 1) is on GND, so mount the MPSA55 turned round: emitter in pad 3 (gate side), base in the middle, collector in the square pad. |
-| L1 | 220 µH ("221"), shielded SMD power inductor on the back | Confirmed (photo of the built board) | Two pads about 5 × 14 mm, 9 mm apart: a 12 × 12 mm class part (CD1210 / SRR1260 size). The module it was copied from has 330 µH ("331"); the built board has 220 µH. For a new one: 220 µH, saturation current at least 1.2–1.5 A, DCR under 0.3 Ω (a 12 × 12 mm part such as SRR1260 or WE-PD 1260). A through-hole toroid on an iron-powder core (for example Micrometals -26 or -52) soldered onto the pads also works; keep the legs short and glue it down. |
+| L1 | 220 µH ("221"), shielded SMD power inductor on the back | Confirmed (photo of the built board) | Two pads about 5 × 14 mm, 9 mm apart: a 12 × 12 mm class part (CD1210 / SRR1260 size). The module it was copied from has 330 µH ("331"); the built board has 220 µH. For a new one: 220 µH, saturation current at least 1.2–1.5 A, DCR under 0.3 Ω (a 12 × 12 mm part such as SRR1260 or WE-PD 1260). A through-hole toroid on an iron-powder core (for example Micrometals -26 or -52) soldered onto the pads also works; keep the legs short and glue it down. **Tested:** the toroid from an old ready-made nixie HV board (about 40 turns of ≈ 0.5 mm wire, value not measured) gives 170 V on this board. |
 | D1 | MUR160, DO-41 (600 V, 1 A, ultrafast) | Confirmed | Output diode from the MOSFET drain to 170 V. |
 | D2 | 1N914, glass axial | Confirmed | Charges the MOSFET gate from pin 2. 1N4148 works the same. |
 | R13, R14 | 2 × 1.2 Ω ("1R2") stacked on each, SMD | Confirmed | Current sense between 12 V and pin 7 / L1: four in parallel = 0.3 Ω, peak current limit 0.3 V / 0.3 Ω ≈ 1 A. Check that both sit between the same two nets. |
@@ -119,7 +119,7 @@ The built clock, from below:
 
 ## Perfboard adapter (XIAO ESP32-C6 + SN74HCT04N)
 
-A hand-wired adapter: a 5 × 7 cm perfboard with two 1×15 pin headers that
+A hand-wired adapter: a perfboard with two 1×15 pin headers (columns 1 and 10, rows A–O) that
 go into the NodeMCU sockets, a XIAO ESP32-C6, the SN74HCT04N as level shifter, a 1N5819 and a
 100 nF capacitor. U13 is left out on the main board and its pads are bridged 13–12, 11–10 and 9–8.
 
@@ -128,15 +128,22 @@ go into the NodeMCU sockets, a XIAO ESP32-C6, the SN74HCT04N as level shifter, a
 Source: [`diagrams/perfboard.py`](diagrams/perfboard.py) (needs `matplotlib`). The component side
 is drawn as the main board's back looks with the D0/A0 end up, so it matches the sockets.
 
-The XIAO is turned 180° (USB-C down, reaching over the 74HCT04) so its pins line up with the ones
-they replace and no wire crosses another. XIAO pins used by the firmware:
+Placement: the XIAO turned 180° (USB-C down) from 3A to 9G, the 74HCT04 from 4I to 7O with the
+notch down (pin 14 in 4O, next to VIN), the 1N5819 lying in column 3 (band in 3I, anode in 3M) and
+the 100 nF ceramic in 2N–2O. Instead of the 1N5819 any Schottky works, e.g. an SS16 (SMA) soldered
+on the solder side across 3I–3K (band at 3I) with 3K–3M bridged; a silicon diode such as MUR140 also
+works but gives the XIAO about 0.4 V less. Not a 1N914 (too weak) or a low-voltage zener (it would
+conduct backwards from USB). XIAO D6, D5, D4 and D2 sit right next to NodeMCU D0, D1, D2 and D4, so
+those are solder bridges. The 3V3 wire crosses SER, RCK and SRCK; use insulated wire. XIAO pins used
+by the firmware:
 
 | Signal | XIAO pin | GPIO |
 |---|---|---|
-| HOUR button and RTC SQW (NodeMCU D0) | D5 | 23 |
-| MIN button (NodeMCU D4) | D1 | 1 |
-| RTC SCL (NodeMCU D1) | D4 | 22 |
-| RTC SDA (NodeMCU D2) | D3 | 21 |
+| HOUR button and RTC SQW (NodeMCU D0) | D6 | 16 |
+| MIN button (NodeMCU D4) | D2 | 2 |
+| RTC SCL (NodeMCU D1) | D5 | 23 |
+| RTC SDA (NodeMCU D2) | D4 | 22 |
+| 3.3 V for the RTC and the buttons (NodeMCU 3V3 on the right, next to D4) | 3V3 | |
 | SER, through 74HCT04 gate 5→6 (NodeMCU D6) | D8 | 19 |
 | RCK, through gate 3→4 (NodeMCU D7) | D9 | 20 |
 | SRCK, through gate 1→2 (NodeMCU D8) | D10 | 18 |
@@ -202,6 +209,7 @@ Placement, measured from those photos (±1 mm). Source: [`diagrams/placement.py`
 * The NodeMCU sits with its antenna towards the bottom edge, D pins on the right (seen from the
   front). D6, D7 and D8 go to U13 on the front.
 * L1 is a 220 µH SMD inductor on the back (see the parts table), not the 330 µH one from the module.
+  A toroid from an old nixie HV board on the L1 pads also gives 170 V.
 
 ## Notes for the XIAO ESP32-C6
 
@@ -211,7 +219,7 @@ The perfboard adapter above is the way to replace the NodeMCU; everything on it 
   board feeds U2 from 3.3 V, so SDA and SCL stay at 3.3 V, which the ESP32-C6 handles.
 * **Button pull-ups:** the buttons pull MIN and HOUR to GND and the board has no pull-up resistors
   for them; HOUR only has the RTC module's pull-up on SQW. Turn on the ESP32-C6's internal pull-ups
-  on XIAO D1 (MIN) and D5 (HOUR) in the firmware.
+  on XIAO D2 (MIN) and D6 (HOUR) in the firmware.
 * **A0** is not connected.
 * **Firmware:** the old ESP8266 firmware will not run; the ESP32-C6 runs the Rust firmware in
   [`firmware/`](firmware/).
