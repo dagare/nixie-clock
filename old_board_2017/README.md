@@ -145,6 +145,7 @@ by the firmware:
 | RTC SDA (NodeMCU D2) | D4 | 22 |
 | 3.3 V for the RTC and the buttons (NodeMCU 3V3 on the right, next to D4) | 3V3 | |
 | 170 V sense: 2 MΩ from R12 (170 V end) and 22 kΩ ∥ 100 nF to GND (C14 −), midpoint to the empty A0 socket pin | D0 | 0 |
+| 12 V input sense: 82 kΩ from 12 V and 8.2 kΩ ∥ 100 nF to GND, midpoint to XIAO D1 (9F) | D1 | 1 |
 | SER, through 74HCT04 gate 5→6 (NodeMCU D6) | D8 | 19 |
 | RCK, through gate 3→4 (NodeMCU D7) | D9 | 20 |
 | SRCK, through gate 1→2 (NodeMCU D8) | D10 | 18 |

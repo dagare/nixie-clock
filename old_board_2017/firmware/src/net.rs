@@ -37,6 +37,8 @@ pub struct Status {
     pub temp: Option<f32>,
     /// Measured 170 V rail in 0.1 V (divider on XIAO D0), 0 = not measured yet.
     pub hv_dv: u16,
+    /// Measured 12 V input in mV (divider on XIAO D1), 0 = not connected.
+    pub vin_mv: u16,
 }
 
 pub fn new_wifi(modem: Modem<'static>, sysloop: EspSystemEventLoop, nvs: EspDefaultNvsPartition) -> anyhow::Result<Wifi> {

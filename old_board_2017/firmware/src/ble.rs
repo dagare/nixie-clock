@@ -4,8 +4,8 @@
 //!
 //! What maps and what does not:
 //! - Current Time (0x2A2B): read, write and notify, in local time.
-//! - Status: the flags, brightness and firmware version. There is no USB PD and no ADC on this
-//!   board, so the voltages are 0 and "input OK" is always set.
+//! - Status: the flags, brightness, firmware version, the measured 12 V input (D1) and 170 V (D0).
+//!   There is no USB PD, so those fields are 0.
 //! - Settings: brightness, 12/24 h, night mode, leading zero, blinking point, hourly digit run
 //!   (the "short ACP" bit), time zone with EU summer time, and the date display. The 170 V target,
 //!   the PWM frequency, the ACP interval and the long night ACP have nothing to act on here: they
@@ -266,7 +266,12 @@ fn write_settings(app: &Mutex<App>, d: &[u8]) -> bool {
 }
 
 fn status_value(a: &App) -> [u8; 14] {
-    let mut flags = ST_INPUT_OK | ST_BOARD_2017;
+    // Input OK from about 10.5 V; without the divider (reads near 0) assume it is fine.
+    let vin = a.status.vin_mv;
+    let mut flags = ST_BOARD_2017;
+    if vin < 1000 || vin >= 10_500 {
+        flags |= ST_INPUT_OK;
+    }
     if a.level > 0 {
         flags |= ST_HV_ON;
     }
@@ -282,7 +287,8 @@ fn status_value(a: &App) -> [u8; 14] {
     let mut v = VERSION.split('.').map(|x| x.parse::<u8>().unwrap_or(0));
     let (major, minor) = (v.next().unwrap_or(0), v.next().unwrap_or(0));
     let hv = a.status.hv_dv.to_le_bytes();
-    [0, 0, 0, 0, 0, 0, 0, flags, 0, a.level * 10, major, minor, hv[0], hv[1]]
+    let vin = if vin < 1000 { [0, 0] } else { vin.to_le_bytes() };
+    [vin[0], vin[1], 0, 0, 0, 0, 0, flags, 0, a.level * 10, major, minor, hv[0], hv[1]]
 }
 
 fn date_frame() -> Frame {

@@ -46,6 +46,9 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 1.85 V. `HV_CAL` corrects the resistor tolerances after one comparison with a multimeter.
 const HV_DIVIDER: f32 = (2000.0 + 22.0) / 22.0;
 const HV_CAL: f32 = 1.0;
+/// 12 V input on XIAO D1 (GPIO1): 82 kΩ from 12 V, 8.2 kΩ ∥ 100 nF to GND, so 12 V gives 1.09 V.
+const IN_DIVIDER: f32 = (82.0 + 8.2) / 8.2;
+const IN_CAL: f32 = 1.0;
 
 /// The RTC, shared by the display (temperature), the network loop (NTP) and the web page.
 pub static RTC: Mutex<Option<clock::Rtc>> = Mutex::new(None);
@@ -117,33 +120,49 @@ fn main() -> anyhow::Result<()> {
         level: 0,
     }));
 
-    // 170 V: average 32 calibrated readings every half second; report changes of 0.5 V or more.
-    let adc = AdcDriver::new(p.adc1)?;
-    let cfg = AdcChannelConfig {
-        attenuation: attenuation::adc_atten_t_ADC_ATTEN_DB_11,
-        calibration: Calibration::Curve,
-        ..Default::default()
-    };
-    let mut hv_ch = AdcChannelDriver::new(adc, p.pins.gpio0, &cfg)?;
+    // 170 V on D0 and the 12 V input on D1: average 32 calibrated readings each half second;
+    // report changes of 0.5 V (170 V) or 0.1 V (input) and more.
+    let (adc1, hv_pin, in_pin) = (p.adc1, p.pins.gpio0, p.pins.gpio1);
     let a = app.clone();
-    std::thread::Builder::new().stack_size(4 * 1024).spawn(move || loop {
-        let mut sum = 0u32;
-        let mut n = 0u32;
-        for _ in 0..32 {
-            if let Ok(mv) = hv_ch.read() {
-                sum += mv as u32;
-                n += 1;
+    std::thread::Builder::new().stack_size(4 * 1024).spawn(move || -> anyhow::Result<()> {
+        let adc = AdcDriver::new(adc1)?;
+        let cfg = AdcChannelConfig {
+            attenuation: attenuation::adc_atten_t_ADC_ATTEN_DB_11,
+            calibration: Calibration::Curve,
+            ..Default::default()
+        };
+        let mut hv_ch = AdcChannelDriver::new(&adc, hv_pin, &cfg)?;
+        let mut in_ch = AdcChannelDriver::new(&adc, in_pin, &cfg)?;
+        let avg = |read: &mut dyn FnMut() -> Option<u16>| {
+            let (mut sum, mut n) = (0u32, 0u32);
+            for _ in 0..32 {
+                if let Some(mv) = read() {
+                    sum += mv as u32;
+                    n += 1;
+                }
             }
-        }
-        if n > 0 {
-            let volts = sum as f32 / n as f32 / 1000.0 * HV_DIVIDER * HV_CAL;
-            let dv = (volts * 10.0).round().clamp(0.0, 3000.0) as u16;
-            let mut a = a.lock().unwrap();
-            if dv.abs_diff(a.status.hv_dv) >= 5 {
-                a.status.hv_dv = dv;
+            (n > 0).then(|| sum as f32 / n as f32 / 1000.0)
+        };
+        loop {
+            let hv = avg(&mut || hv_ch.read().ok());
+            let vin = avg(&mut || in_ch.read().ok());
+            {
+                let mut a = a.lock().unwrap();
+                if let Some(v) = hv {
+                    let dv = (v * HV_DIVIDER * HV_CAL * 10.0).round().clamp(0.0, 3000.0) as u16;
+                    if dv.abs_diff(a.status.hv_dv) >= 5 {
+                        a.status.hv_dv = dv;
+                    }
+                }
+                if let Some(v) = vin {
+                    let mv = (v * IN_DIVIDER * IN_CAL * 1000.0).round().clamp(0.0, 40_000.0) as u16;
+                    if mv.abs_diff(a.status.vin_mv) >= 100 {
+                        a.status.vin_mv = mv;
+                    }
+                }
             }
+            std::thread::sleep(Duration::from_millis(500));
         }
-        std::thread::sleep(Duration::from_millis(500));
     })?;
 
     let min_btn = PinDriver::input(p.pins.gpio2, Pull::Up)?;
