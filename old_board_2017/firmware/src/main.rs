@@ -43,11 +43,13 @@ use view::{Show, View};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 170 V measurement on XIAO D0 (GPIO0): 2 MΩ from 170 V, 22 kΩ ∥ 100 nF to GND, so 170 V gives
-/// 1.85 V. `HV_CAL` corrects the resistor tolerances after one comparison with a multimeter.
-const HV_DIVIDER: f32 = (2000.0 + 22.0) / 22.0;
+/// 1.85 V in theory. Measured on the board: 170.0 V gave 1.949 V (the 2 MΩ is about 5 % low).
+/// `HV_CAL` fine-tunes against the ADC once the clock reports a value.
+const HV_DIVIDER: f32 = 170.0 / 1.949;
 const HV_CAL: f32 = 1.0;
 /// 12 V input on XIAO D1 (GPIO1): 82 kΩ from 12 V, 8.2 kΩ ∥ 100 nF to GND, so 12 V gives 1.09 V.
-const IN_DIVIDER: f32 = (82.0 + 8.2) / 8.2;
+/// Measured on the board: 11.62 V gave 1.048 V.
+const IN_DIVIDER: f32 = 11.62 / 1.048;
 const IN_CAL: f32 = 1.0;
 
 /// The RTC, shared by the display (temperature), the network loop (NTP) and the web page.
