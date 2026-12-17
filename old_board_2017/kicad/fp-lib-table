@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "old2017")(type "KiCad")(uri "${KIPRJMOD}/old2017.pretty")(options "")(descr "Footprints for the 2017 board"))
+)

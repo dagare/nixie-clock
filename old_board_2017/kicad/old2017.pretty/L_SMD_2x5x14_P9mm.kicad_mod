@@ -1,0 +1,100 @@
+(footprint "L_SMD_2x5x14_P9mm"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Power inductor land from the 2017 board: two 5 x 14 mm pads, centres 9 mm apart (about 12 x 12 mm inductor).")
+	(tags "inductor SMD")
+	(property "Reference" "REF**"
+		(at 0 -8.5 0)
+		(layer "F.SilkS")
+		(uuid "f2b174ba-292e-4a6c-a610-71660613cf68")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "330u"
+		(at 0 8.5 0)
+		(layer "F.Fab")
+		(uuid "888e2d87-4543-4fbc-b742-4402cad49195")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "2ede4525-1fda-4bed-8f69-71c77d6bade3")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "675d1c5c-f665-481d-983f-4e1892885ab8")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_arc
+		(start -1.8 -7.2)
+		(mid 0 -7.6)
+		(end 1.8 -7.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "f306b436-7597-41dd-9c5d-ba89d54f71a1")
+	)
+	(fp_arc
+		(start 1.8 7.2)
+		(mid 0 7.6)
+		(end -1.8 7.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "058d148e-7125-478b-99a2-6ce9fe6fa007")
+	)
+	(fp_rect
+		(start -7.25 -7.25)
+		(end 7.25 7.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "891292e6-3b39-4e60-a617-1771cf7825c9")
+	)
+	(pad "1" smd rect
+		(at -4.5 0)
+		(size 5 14)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "82665237-32a3-4467-a027-d2dd33fe769d")
+	)
+	(pad "2" smd rect
+		(at 4.5 0)
+		(size 5 14)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "009bb5cb-c17e-4d8c-b97a-368fbcf8a5c8")
+	)
+	(embedded_fonts no)
+)

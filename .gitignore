@@ -2,3 +2,5 @@
 target/
 __pycache__/
 hardware/.history/
+*.kicad_prl
+*.lck

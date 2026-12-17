@@ -1,0 +1,42 @@
+@startuml old-block-diagram
+' Block diagram of the old nixie clock board (2017), reconstructed from photos.
+' Dashed outlines: function not confirmed. Render with:
+'   java -jar plantuml.jar -tpng old_board_2017/diagrams/block-diagram.puml -o ../images
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #444444
+skinparam rectangle {
+  BorderColor #555555
+}
+left to right direction
+
+rectangle "12 V in\nscrew terminal" as vin #E8E8E8
+rectangle "U4  7805\n5 V" as reg #E2EFDA
+rectangle "170 V boost\nU11 MC34063 + Q1 IRFD220\nL1, D1, RV1" as boost #F8CBAD
+rectangle "Anode resistors 22 kΩ\ndots R1–R8 100 kΩ" as ra #F8CBAD
+
+rectangle "U1  NodeMCU V3\nESP8266 (ESP-12F)\n3.3 V regulator on board" as mcu #DDEBF7
+rectangle "U2  DS3231 RTC module\n(ZS-042, CR2032), 3.3 V" as rtc #DDEBF7
+rectangle "U13  level shifter?\n(replaced by DIP-14 bodge)" as ls #DDEBF7
+rectangle "U5–U10, U12\n7 × TPIC6B595\ncathode drivers" as drv #DDEBF7
+rectangle "NX1–NX4\n4 × IN-14" as tubes #FCE4D6
+rectangle "U3 header\n2 push buttons: MIN, HOUR\n(press = GND)" as btn #E8E8E8
+
+vin --> reg
+vin --> boost
+reg ..> mcu : 5 V → Vin
+reg ..> drv : 5 V
+reg ..> ls : 5 V
+
+boost --> ra : 170 V
+ra --> tubes : anodes, dots
+drv --> tubes : cathodes + dots
+
+mcu --> ls : data, clock, latch\n(3.3 V)
+ls --> drv : 5 V logic
+mcu <--> rtc : I2C (D1 SCL, D2 SDA)
+btn --> mcu : D0 MIN, D4 HOUR
+@enduml
