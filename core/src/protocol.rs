@@ -332,6 +332,9 @@ pub mod status_flags {
     pub const SOURCE_TOO_WEAK: u8 = 1 << 5;
     /// En ACP-runde går akkurat nå
     pub const ACP_RUNNING: u8 = 1 << 6;
+    /// Det gamle 2017-kortet (XIAO ESP32-C6, 12 V uten USB PD, 170 V satt med RV1). Settes aldri av
+    /// nRF52840-firmwaren; nettsida skjuler da det kortet ikke har.
+    pub const BOARD_2017: u8 = 1 << 7;
 }
 
 /// Bitene i `Status::protocol`.

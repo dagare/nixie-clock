@@ -167,6 +167,10 @@
     input[type=range] { width: 120px; }
   }
   /* Disconnected: everything grey and one big button over the whole page */
+  /* The old 2017 board (ESP32-C6, status flag bit 7): hide what it does not have. */
+  .only2017 { display: none !important; }
+  body.board2017 .only2017 { display: block !important; }
+  body.board2017 .nrf-only { display: none !important; }
   body.offline main { filter: grayscale(1); opacity: .4; pointer-events: none; user-select: none; }
   #bigConnect { display: none; }
   body.offline #bigConnect {
@@ -210,6 +214,11 @@
     On iPhone the clock sets itself via the Current Time Service. For the settings you can use the Bluefy app.
   </div>
 
+  <div id="boardBanner" class="banner ok only2017">
+    <strong>2017 board</strong> – the old clock with a XIAO ESP32-C6 in place of the NodeMCU. It runs on
+    12 V without USB PD, and the 170 V is set with the trimmer RV1, so those settings are hidden here.
+  </div>
+
   <div class="tubes" aria-label="The clock shows">
     <div class="tube" id="t0">–</div><div class="tube gap" id="t1">–</div>
     <div class="tube" id="t2">–</div><div class="tube" id="t3">–</div>
@@ -249,7 +258,7 @@
       Sunday in March and ends on the last Sunday in October, so you do not need to set the clock twice a year.</div>
   </section>
 
-  <section class="panel">
+  <section class="panel nrf-only">
     <h2>Power input</h2>
     <div id="inputBanner" class="banner" hidden></div>
     <div class="stats" style="margin-top:12px">
@@ -276,7 +285,7 @@
         </div>
         <div class="presets" data-target="brightness"><button type="button" data-v="5">5</button><button type="button" data-v="15">15</button><button type="button" data-v="30">30</button><button type="button" data-v="50">50</button><button type="button" data-v="75">75</button><button type="button" data-v="100">100</button></div>
       </div></div>
-    <div class="row"><div><label for="pwmHz">PWM frequency</label>
+    <div class="row nrf-only"><div><label for="pwmHz">PWM frequency</label>
         <div class="muted">How many times a second the tubes are switched on and off. The tubes strike again on every
           pulse, which costs a little power. A lower frequency gives fewer strikes and longer pulses, so low brightness
           is steadier. Below about 150 Hz the tubes may flicker, and phone cameras can show stripes.
@@ -308,7 +317,7 @@
 
   <section class="panel">
     <h2>High voltage (170 V rail)</h2>
-    <div class="row"><div><label for="hvTarget">Target voltage</label>
+    <div class="row nrf-only"><div><label for="hvTarget">Target voltage</label>
         <div class="muted">Set with PWM into FBX on the LT3757 and regulated against the measured value. 145–185 V (the board cannot go below about 142 V).
           Below about 150 V some digits may flicker or not light; higher gives brighter light but shorter tube life.
           Unlit digits that glow faintly can be fixed by going down a little.</div></div>
@@ -372,6 +381,10 @@
     <h2>Firmware</h2>
     <div class="row"><span>Clock has</span><strong id="fwCurrent">–</strong></div>
     <div class="row"><span>App is</span><strong id="appVersion">–</strong></div>
+    <div class="muted only2017">The 2017 board updates its firmware on its own web page: join its Wi-Fi network
+      (<code>Nixie-XXXX</code>, page at 192.168.71.1) or open <code>http://nixie.local</code> on the home network,
+      then Firmware → Update.</div>
+    <div class="nrf-only">
     <div class="muted">Pick a version. It is downloaded from here and sent to the clock over Bluetooth (under a
       minute with firmware 1.6 or newer). The clock switches to the new version after a restart and rolls back by itself if the new one
       does not start.</div>
@@ -397,6 +410,7 @@
           <code>dfu-util -d 1209:0001 -a 0 -D nixie-firmware.bin</code>.</div>
       </div>
       <button id="dfuBtn" class="secondary" disabled>USB DFU mode</button>
+    </div>
     </div>
   </section>
 
@@ -428,12 +442,13 @@ const DFU = { START: 1, FINISH: 2, ABORT: 3, DATA: 4, OK: 0, ERR_OFFSET: 3 };
 const DFU_ERR = { 1: "wrong state", 2: "wrong size", 3: "wrong offset", 4: "flash error", 5: "CRC mismatch" };
 
 const SF = { H24: 1, NIGHT: 2, ACP: 4, LEADING_ZERO: 8, BLINK_DP: 16, ACP_NIGHT: 32, EU_DST: 64 };
-const ST = { HV_ON: 1, INPUT_OK: 2, PD_ACTIVE: 4, RTC_VALID: 8, NIGHT_ACTIVE: 16, SOURCE_TOO_WEAK: 32, ACP_RUNNING: 64 };
+const ST = { HV_ON: 1, INPUT_OK: 2, PD_ACTIVE: 4, RTC_VALID: 8, NIGHT_ACTIVE: 16, SOURCE_TOO_WEAK: 32, ACP_RUNNING: 64, BOARD_2017: 128 };
 const PDO = [[1, "5 V"], [2, "9 V"], [4, "12 V"], [8, "15 V"], [16, "20 V"], [32, "28 V"], [64, "PPS"]];
 const PDO_MV = { 1: 5000, 2: 9000, 4: 12000, 8: 15000, 16: 20000, 32: 28000 };
 
 const $ = (id) => document.getElementById(id);
 const demo = new URLSearchParams(location.search).has("demo");
+const DEMO_2017 = new URLSearchParams(location.search).get("demo") === "2017"; // ?demo=2017: the old board
 let chars = {};          // { cts, status, settings }
 let settings = null;     // object
 let clockTime = null;    // Date from the clock (local time)
@@ -587,6 +602,8 @@ function estimatePower(s) {
 }
 
 function renderStatus(s) {
+  const old = !!(s.flags & ST.BOARD_2017);
+  document.body.classList.toggle("board2017", old);
   acpRunning = !!(s.flags & ST.ACP_RUNNING);
   $("acpNow").textContent = acpRunning ? "Stop" : "Start (5 min)";
   $("vbus").textContent = (s.vbusMv / 1000).toFixed(2) + " V";
@@ -631,8 +648,9 @@ function renderStatus(s) {
     b.textContent = `Input OK: ${(s.vbusMv / 1000).toFixed(1)} V${pdOn ? ` via USB PD (${s.pdMv / 1000} V)` : ""}.`;
   }
   const c = $("conn");
-  if (!(s.flags & ST.RTC_VALID)) { c.className = "pill warn"; c.textContent = "Connected · time not set"; }
-  else { c.className = "pill ok"; c.textContent = "Connected"; }
+  const board = old ? " · 2017 board" : "";
+  if (!(s.flags & ST.RTC_VALID)) { c.className = "pill warn"; c.textContent = `Connected${board} · time not set`; }
+  else { c.className = "pill ok"; c.textContent = `Connected${board}`; }
 }
 // Status.protocol: bit0 USB-C attached, bit1 charger profiles read, bit3 PD contract
 function protocolName(p) {
@@ -924,6 +942,7 @@ async function connect() {
 }
 function onDisconnected() {
   chars = {};
+  document.body.classList.remove("board2017");
   $("manualOn").checked = false;
   $("conn").className = "pill"; $("conn").textContent = "Disconnected";
   $("connect").textContent = "Connect";
@@ -1236,7 +1255,7 @@ async function uploadFirmware(fw, label, extra = "") {
 function startDemo() {
   settings = { brightness: 80, flags: SF.H24 | SF.ACP_NIGHT | SF.LEADING_ZERO | SF.NIGHT | SF.EU_DST, nightStart: 1380, nightEnd: 390, nightBrightness: 10, acpInterval: 15, hvTarget: 160, tzQ: 4, dateInterval: 10, pwmHz: 1000, len: 14 };
   renderSettings(settings);
-  renderStatus({ vbusMv: 14960, pdMv: 15000, pdMaxMa: 2000, pdoMask: 1 | 2 | 8 | 16, flags: ST.HV_ON | ST.INPUT_OK | ST.PD_ACTIVE | ST.RTC_VALID, protocol: 1 | 2 | 8, brightness: 80, fw: "1.7", hvDv: 1698 });
+  renderStatus({ vbusMv: 14960, pdMv: 15000, pdMaxMa: 2000, pdoMask: 1 | 2 | 8 | 16, flags: ST.HV_ON | ST.INPUT_OK | ST.PD_ACTIVE | ST.RTC_VALID | (DEMO_2017 ? ST.BOARD_2017 : 0), protocol: 1 | 2 | 8, brightness: 80, fw: DEMO_2017 ? "2.1" : "1.7", hvDv: 1698 });
   $("syncBtn").disabled = false; $("dfuBtn").disabled = false; $("acpNow").disabled = false; $("connect").textContent = "Disconnect";
   $("bleDfuBtn").disabled = !$("fwFile").files.length;
   setNameUi("Living room", true);
