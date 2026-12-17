@@ -55,7 +55,7 @@ Service: `8f1e0001-5a2b-4c3d-9e4f-6a7b8c9d0e1f`
 | 2–3 | `pd_mv` | u16 | Negotiated PD voltage, 0 = no PD |
 | 4–5 | `pd_max_ma` | u16 | Maximum current the charger offers at the selected voltage |
 | 6 | `pdo_mask` | u8 | Voltages the charger offers: bit0 5 V, 1 9 V, 2 12 V, 3 15 V, 4 20 V, 5 28 V, 6 PPS |
-| 7 | `flags` | u8 | bit0 HV on, bit1 input OK (≥ 12 V), bit2 PD active, bit3 RTC valid, bit4 night mode active, bit5 charger too weak, bit6 ACP cycle running |
+| 7 | `flags` | u8 | bit0 HV on, bit1 input OK (≥ 12 V), bit2 PD active, bit3 RTC valid, bit4 night mode active, bit5 charger too weak, bit6 ACP cycle running, bit7 the old 2017 board (ESP32-C6 firmware; never set by the nRF52840 clock) |
 | 8 | `protocol` | u8 | bit0 USB-C attached, bit1 charger profiles read, bit3 PD contract |
 | 9 | `brightness` | u8 | Current brightness 0–100 % |
 | 10–11 | fw version | u8, u8 | major, minor |
