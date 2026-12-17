@@ -6,7 +6,7 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::signal::Signal;
 use nixie_core::display::Frame;
-use nixie_core::protocol::{Settings, Status, HV_TARGET_DEFAULT_DV, PWM_HZ_DEFAULT, TZ_DEFAULT_Q};
+use nixie_core::protocol::{name, Settings, Status, HV_TARGET_DEFAULT_DV, PWM_HZ_DEFAULT, TZ_DEFAULT_Q};
 use nixie_core::time::DateTime;
 
 type M = CriticalSectionRawMutex;
@@ -45,6 +45,15 @@ pub static STATUS: Mutex<M, Cell<Status>> = Mutex::new(Cell::new(Status {
 
 /// BLE → visning: still RTC til denne tiden.
 pub static SET_TIME: Signal<M, DateTime> = Signal::new();
+
+/// Navnet på klokka (bytes, lengde), lest fra EEPROM ved oppstart. Tomt = `Nixie-XXXX`.
+pub static NAME: Mutex<M, Cell<([u8; name::MAX_LEN], usize)>> = Mutex::new(Cell::new(([0; name::MAX_LEN], 0)));
+
+/// Visning → main: navnet er lest fra EEPROM, BLE kan starte.
+pub static NAME_LOADED: Signal<M, ()> = Signal::new();
+
+/// BLE → visning: lagre nytt navn i EEPROM og start på nytt, så BLE-navnet endres.
+pub static NEW_NAME: Signal<M, ([u8; name::MAX_LEN], usize)> = Signal::new();
 
 /// BLE → visning: nye innstillinger.
 pub static NEW_SETTINGS: Signal<M, Settings> = Signal::new();

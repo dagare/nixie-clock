@@ -117,7 +117,7 @@
   [hidden] { display: none !important; }
 
   input[type=range] { width: 180px; accent-color: var(--accent); }
-  input[type=time], select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  input[type=time], input[type=text], select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
   .switch { position: relative; width: 46px; height: 28px; flex: none; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .switch span { position: absolute; inset: 0; background: var(--line); border-radius: 999px; transition: .15s; cursor: pointer; }
@@ -214,6 +214,17 @@
     <div class="tube" id="t0">–</div><div class="tube gap" id="t1">–</div>
     <div class="tube" id="t2">–</div><div class="tube" id="t3">–</div>
   </div>
+
+  <section class="panel">
+    <h2>Name</h2>
+    <div class="row"><div><label for="clockName">Clock name</label>
+        <div class="muted" id="nameInfo">Up to 14 bytes (letters like æøå count as two). The clock shows up over Bluetooth as
+          “Nixie <em>name</em>”. Saving restarts the clock, so reconnect afterwards. Leave empty for the default “Nixie-XXXX”.</div></div>
+      <div class="inline">
+        <input type="text" id="clockName" maxlength="14" autocomplete="off" spellcheck="false" placeholder="e.g. Living room" disabled>
+        <button id="nameSave" type="button" class="secondary" disabled>Save</button>
+      </div></div>
+  </section>
 
   <section class="panel">
     <h2>Time</h2>
@@ -410,6 +421,8 @@ let acpRunning = false;
 const DFU_CTRL_CHAR = "8f1e0005-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
 const DFU_DATA_CHAR = "8f1e0006-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
 const DISPLAY_CHAR = "8f1e0007-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+const NAME_CHAR = "8f1e0008-5a2b-4c3d-9e4f-6a7b8c9d0e1f"; // firmware 1.10+
+const NAME_MAX = 14;
 const HV_DEFAULT = 160;
 const DFU = { START: 1, FINISH: 2, ABORT: 3, DATA: 4, OK: 0, ERR_OFFSET: 3 };
 const DFU_ERR = { 1: "wrong state", 2: "wrong size", 3: "wrong offset", 4: "flash error", 5: "CRC mismatch" };
@@ -867,6 +880,13 @@ async function connect() {
       chars.dfuData = await nixie.getCharacteristic(DFU_DATA_CHAR);
     } catch (_) { chars.dfuCtrl = chars.dfuData = null; }
     try { chars.display = await nixie.getCharacteristic(DISPLAY_CHAR); } catch (_) { chars.display = null; }
+    try { chars.name = await nixie.getCharacteristic(NAME_CHAR); } catch (_) { chars.name = null; }
+    if (chars.name) {
+      try { setNameUi(decodeName(await chars.name.readValue()), true); } catch (_) { setNameUi("", true); }
+    } else {
+      setNameUi("", false);
+      $("nameInfo").textContent = "Needs firmware 1.10 or newer (see Firmware at the bottom).";
+    }
     $("manualOn").disabled = !chars.display;
     $("bleDfuBtn").disabled = !chars.dfuCtrl;
     $("dfuBtn").disabled = !chars.control;
@@ -911,6 +931,7 @@ function onDisconnected() {
   $("dfuBtn").disabled = true;
   $("bleDfuBtn").disabled = true;
   $("acpNow").disabled = true;
+  setNameUi($("clockName").value, false);
   setOnline(false);
   log("Disconnected");
 }
@@ -920,6 +941,39 @@ $("connect").addEventListener("click", async () => {
   connect();
 });
 $("bigConnect").addEventListener("click", () => connect());
+
+// ------------------------------------------------------------------ name
+let savedName = "";
+function decodeName(dv) {
+  const b = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+  const end = b.indexOf(0);
+  return new TextDecoder().decode(end < 0 ? b : b.subarray(0, end));
+}
+function setNameUi(name, enabled) {
+  savedName = name;
+  $("clockName").value = name;
+  $("clockName").disabled = !enabled;
+  updateNameBtn();
+}
+function nameBytes() { return new TextEncoder().encode($("clockName").value.trim()); }
+function updateNameBtn() {
+  const b = nameBytes();
+  const ok = b.length <= NAME_MAX && !/[\u0000-\u001f\u007f]/.test($("clockName").value);
+  $("clockName").setCustomValidity(ok ? "" : `At most ${NAME_MAX} bytes`);
+  $("nameSave").disabled = $("clockName").disabled || !ok || $("clockName").value.trim() === savedName;
+}
+$("clockName").addEventListener("input", updateNameBtn);
+$("clockName").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("nameSave").disabled) $("nameSave").click(); });
+$("nameSave").addEventListener("click", async () => {
+  const name = $("clockName").value.trim();
+  if (demo) { setNameUi(name, true); log(`(demo) name: “${name || "Nixie-XXXX"}”`); return; }
+  try {
+    $("nameSave").disabled = true;
+    await chars.name.writeValueWithResponse(nameBytes());
+    savedName = name;
+    log(`Name saved: the clock restarts as “${name ? "Nixie " + name : "Nixie-XXXX"}”. Reconnect in a few seconds.`);
+  } catch (e) { log("Could not save the name: " + e.message); updateNameBtn(); }
+});
 $("acpNow").addEventListener("click", async () => {
   const cmd = acpRunning ? CMD_ACP_STOP : CMD_ACP_START;
   if (demo) { acpRunning = !acpRunning; $("acpNow").textContent = acpRunning ? "Stop" : "Start (5 min)"; log(`(demo) ACP ${acpRunning ? "start" : "stop"}`); return; }
@@ -1185,6 +1239,7 @@ function startDemo() {
   renderStatus({ vbusMv: 14960, pdMv: 15000, pdMaxMa: 2000, pdoMask: 1 | 2 | 8 | 16, flags: ST.HV_ON | ST.INPUT_OK | ST.PD_ACTIVE | ST.RTC_VALID, protocol: 1 | 2 | 8, brightness: 80, fw: "1.7", hvDv: 1698 });
   $("syncBtn").disabled = false; $("dfuBtn").disabled = false; $("acpNow").disabled = false; $("connect").textContent = "Disconnect";
   $("bleDfuBtn").disabled = !$("fwFile").files.length;
+  setNameUi("Living room", true);
   setOnline(true);
   log("Demo mode: no real clock");
   if (autoSync) syncTime(`automatically on ${platform}`);

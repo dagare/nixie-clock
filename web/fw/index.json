@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.10",
+    "file": "nixie-firmware-1.10.bin",
+    "size": 288896,
+    "crc32": "f76d8227",
+    "date": "2026-12-17",
+    "notes": "Give the clock a name under Name in the app. It is stored in the clock and advertised over Bluetooth as “Nixie <name>”. Not yet tested on the board."
+  },
+  {
     "version": "1.9",
     "file": "nixie-firmware-1.9.bin",
     "size": 282216,

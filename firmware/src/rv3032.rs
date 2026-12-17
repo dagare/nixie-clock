@@ -11,7 +11,7 @@
 
 use embassy_time::Timer;
 use embedded_hal_async::i2c::I2c;
-use nixie_core::protocol::{Settings, SETTINGS_LEN, SETTINGS_LEN_V2, SETTINGS_LEN_V3};
+use nixie_core::protocol::{name, Settings, SETTINGS_LEN, SETTINGS_LEN_V2, SETTINGS_LEN_V3};
 use nixie_core::time::{from_rtc_regs, to_rtc_regs, DateTime};
 
 pub const ADDR: u8 = 0x51;
@@ -48,9 +48,13 @@ mod cmd {
     pub const READ_ONE: u8 = 0x22;
 }
 
-/// Bruker-EEPROM (CBh–EAh, 32 byte): [magi, innstillinger (`SETTINGS_LEN` byte), sjekksum].
+/// Bruker-EEPROM (CBh–EAh, 32 byte): [magi, innstillinger (`SETTINGS_LEN` byte), sjekksum] i
+/// CBh–DAh, og navnet [lengde, `name::MAX_LEN` byte, sjekksum] i DBh–EAh.
 const SETTINGS_MAGIC: u8 = 0xA5;
 const SETTINGS_EE_ADDR: u8 = 0xCB;
+const NAME_EE_ADDR: u8 = 0xDB;
+const _: () = assert!(SETTINGS_EE_ADDR as usize + SETTINGS_LEN + 2 <= NAME_EE_ADDR as usize);
+const _: () = assert!(NAME_EE_ADDR as usize + name::MAX_LEN + 2 == 0xEB);
 
 pub struct Rv3032<I> {
     i2c: I,
@@ -179,6 +183,38 @@ impl<I: I2c> Rv3032<I> {
                 s.ee_write(SETTINGS_EE_ADDR + 1 + i as u8, *b).await?;
             }
             s.ee_write(SETTINGS_EE_ADDR + 1 + SETTINGS_LEN as u8, checksum(&body)).await
+        })
+        .await
+    }
+}
+
+impl<I: I2c> Rv3032<I> {
+    /// Navnet fra EEPROM, eller tomt (standardnavn) hvis det mangler eller er ugyldig.
+    pub async fn load_name(&mut self) -> Result<([u8; name::MAX_LEN], usize), I::Error> {
+        self.with_ee(async |s| {
+            let mut buf = [0u8; name::MAX_LEN + 2];
+            for (i, b) in buf.iter_mut().enumerate() {
+                *b = s.ee_read(NAME_EE_ADDR + i as u8).await?;
+            }
+            let len = buf[0] as usize;
+            let body = &buf[..=name::MAX_LEN];
+            Ok((len <= name::MAX_LEN && checksum(body) == buf[name::MAX_LEN + 1])
+                .then(|| name::parse(&buf[1..=len]))
+                .flatten()
+                .unwrap_or(([0; name::MAX_LEN], 0)))
+        })
+        .await
+    }
+
+    pub async fn store_name(&mut self, n: &[u8; name::MAX_LEN], len: usize) -> Result<(), I::Error> {
+        let mut body = [0u8; name::MAX_LEN + 1];
+        body[0] = len as u8;
+        body[1..].copy_from_slice(n);
+        self.with_ee(async |s| {
+            for (i, b) in body.iter().enumerate() {
+                s.ee_write(NAME_EE_ADDR + i as u8, *b).await?;
+            }
+            s.ee_write(NAME_EE_ADDR + body.len() as u8, checksum(&body)).await
         })
         .await
     }

@@ -1,7 +1,8 @@
 # BLE protocol
 
 The clock advertises as **`Nixie-XXXX`**, where XXXX is the last two bytes of the BLE address (older
-firmware: `Nixie`), and is a GATT server. All multi-byte fields are little-endian.
+firmware: `Nixie`), or as **`Nixie <name>`** once it has been given a name (firmware 1.10+, see Name
+below), and is a GATT server. All multi-byte fields are little-endian.
 The format is defined in `core/src/protocol.rs` and `core/src/time.rs` and is used the same way in
 `web/index.html`.
 
@@ -102,6 +103,17 @@ The clock also keeps them after a power cut.
 
 The image is shown at normal brightness until mode 0 is written or the client disconnects. ACP and
 night mode are suspended in the meantime.
+
+### Name: `8f1e0008-5a2b-4c3d-9e4f-6a7b8c9d0e1f` (read, write), up to 14 bytes (firmware 1.10+)
+
+The clock's name as UTF-8, 0–14 bytes, without control characters. Reading gives 14 bytes padded
+with `0x00`; a write may be shorter and may be padded with `0x00`. Spaces at the ends are removed.
+An empty name gives the default `Nixie-XXXX`.
+
+The name is stored in the RV-3032's user EEPROM (`DBh–EAh`: length, 14 bytes, checksum). After a
+valid write the clock answers, stores the name and restarts about half a second later, so both the
+advertised name and the GAP device name become `Nixie <name>`. Invalid names are rejected with ATT
+error `0x13`.
 
 ### Control: `8f1e0004-5a2b-4c3d-9e4f-6a7b8c9d0e1f` (write), 1 byte
 

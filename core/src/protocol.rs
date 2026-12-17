@@ -11,6 +11,51 @@ pub mod uuid {
     pub const DFU_CTRL: &str = "8f1e0005-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
     pub const DFU_DATA: &str = "8f1e0006-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
     pub const DISPLAY: &str = "8f1e0007-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+    pub const NAME: &str = "8f1e0008-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
+}
+
+/// Navnet på klokka (NAME, les/skriv): 0–`MAX_LEN` byte UTF-8 uten kontrolltegn, fylt ut med 0 ved
+/// lesing. Tomt navn gir standardnavnet `Nixie-XXXX`. Med et navn kringkaster klokka
+/// `Nixie <navn>`, så nettsida finner den fortsatt på prefikset.
+pub mod name {
+    pub const MAX_LEN: usize = 14;
+    pub const PREFIX: &[u8] = b"Nixie";
+    /// Lengste navn som kringkastes: `Nixie ` + navnet.
+    pub const ADV_MAX: usize = PREFIX.len() + 1 + MAX_LEN;
+
+    /// Navn skrevet over BLE: fjerner 0-utfylling og mellomrom i endene. `None` hvis det er for
+    /// langt, ikke er UTF-8 eller har kontrolltegn.
+    pub fn parse(b: &[u8]) -> Option<([u8; MAX_LEN], usize)> {
+        let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+        let s = core::str::from_utf8(&b[..end]).ok()?.trim();
+        if s.len() > MAX_LEN || s.chars().any(char::is_control) || b[end..].iter().any(|&c| c != 0) {
+            return None;
+        }
+        let mut out = [0u8; MAX_LEN];
+        out[..s.len()].copy_from_slice(s.as_bytes());
+        Some((out, s.len()))
+    }
+
+    /// Navnet klokka kringkaster: `Nixie <navn>`, eller `Nixie-XXXX` (de to siste bytene av
+    /// BLE-adressen, lagret little-endian) uten navn. Returnerer lengden.
+    pub fn advertised(name: &[u8], addr: &[u8; 6], out: &mut [u8; ADV_MAX]) -> usize {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        let p = PREFIX.len();
+        out[..p].copy_from_slice(PREFIX);
+        if name.is_empty() {
+            out[p] = b'-';
+            for (i, b) in [addr[1], addr[0]].iter().enumerate() {
+                out[p + 1 + 2 * i] = HEX[(b >> 4) as usize];
+                out[p + 2 + 2 * i] = HEX[(b & 0xF) as usize];
+            }
+            p + 5
+        } else {
+            let n = name.len().min(MAX_LEN);
+            out[p] = b' ';
+            out[p + 1..p + 1 + n].copy_from_slice(&name[..n]);
+            p + 1 + n
+        }
+    }
 }
 
 /// Manuell styring av rørene (DISPLAY, skriv 6 byte), se `display::manual_frame`:
@@ -83,7 +128,7 @@ pub mod command {
     pub const SHOW_PI: u8 = 0xA3;
 }
 
-pub const FW_VERSION: (u8, u8) = (1, 9);
+pub const FW_VERSION: (u8, u8) = (1, 10);
 
 // ---------------------------------------------------------------------------
 // Settings (les/skriv), 14 byte (8, 10 og 12 byte fra eldre klienter godtas)
@@ -375,6 +420,25 @@ impl Status {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn name_parse_and_advertise() {
+        assert_eq!(name::parse(b""), Some(([0; name::MAX_LEN], 0)));
+        let (n, len) = name::parse(b"  Stue\0\0\0").unwrap();
+        assert_eq!(&n[..len], b"Stue");
+        assert_eq!(name::parse("Kjøkken".as_bytes()).map(|x| x.1), Some(8));
+        assert_eq!(name::parse(b"0123456789abcde"), None); // 15 byte
+        assert_eq!(name::parse(b"a\nb"), None);
+        assert_eq!(name::parse(b"a\0b"), None);
+        assert_eq!(name::parse(&[0xC3]), None);
+        let mut out = [0u8; name::ADV_MAX];
+        let l = name::advertised(b"", &[0x34, 0x12, 0, 0, 0, 0], &mut out);
+        assert_eq!(&out[..l], b"Nixie-1234");
+        let l = name::advertised(b"Stue", &[0; 6], &mut out);
+        assert_eq!(&out[..l], b"Nixie Stue");
+        let l = name::advertised(b"0123456789abcd", &[0; 6], &mut out);
+        assert_eq!(l, name::ADV_MAX);
+    }
 
     #[test]
     fn settings_roundtrip() {

@@ -275,6 +275,10 @@ async fn display_task(mut tubes: tpic::Tpic<'static>, i2c: SharedI2c) {
     };
     state::set(&state::SETTINGS, settings);
     info!("[disp] innstillinger: {}", settings);
+    if let Ok(n) = rtc.load_name().await {
+        state::set(&state::NAME, n);
+    }
+    state::NAME_LOADED.signal(());
 
     selftest(&mut tubes).await;
 
@@ -312,6 +316,20 @@ async fn display_task(mut tubes: tpic::Tpic<'static>, i2c: SharedI2c) {
                 state::set(&state::SETTINGS, s);
                 // Vent litt før EEPROM-skriving, slik at en glidebryter ikke sliter den ut.
                 persist_at = Some(Instant::now() + Duration::from_secs(5));
+            }
+        }
+
+        if let Some((n, len)) = state::NEW_NAME.try_take() {
+            // Lagre ventende innstillinger og navnet, og start på nytt med det nye BLE-navnet.
+            if persist_at.take().is_some() && rtc.store_settings(&settings).await.is_err() {
+                warn!("[rtc] kunne ikke lagre innstillinger");
+            }
+            if rtc.store_name(&n, len).await.is_err() {
+                warn!("[rtc] kunne ikke lagre navnet");
+            } else {
+                info!("[disp] nytt navn lagret, starter på nytt");
+                Timer::after_millis(500).await;
+                cortex_m::peripheral::SCB::sys_reset();
             }
         }
 
@@ -567,5 +585,7 @@ async fn main(spawner: Spawner) {
     let flash = FLASH.init(Mutex::new(nrf_mpsl::Flash::take(mpsl, p.NVMC)));
     let mut fw = dfu::Dfu::new(flash);
 
+    // Navnet leses fra EEPROM av visningsoppgaven; BLE starter med det (eller standardnavnet).
+    let _ = select(state::NAME_LOADED.wait(), Timer::after_secs(2)).await;
     ble::run(sdc, ble_address(), &mut fw).await;
 }

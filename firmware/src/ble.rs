@@ -17,7 +17,7 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Ticker};
 use nixie_core::display::manual_frame;
-use nixie_core::protocol::{command, dfu, manual, Settings, SETTINGS_LEN, STATUS_LEN};
+use nixie_core::protocol::{command, dfu, manual, name, Settings, SETTINGS_LEN, STATUS_LEN};
 use nixie_core::time::{adjust_reason, from_cts, to_cts, CTS_LEN};
 use trouble_host::prelude::*;
 use bt_hci::cmd::le::{LeConnUpdate, LeReadLocalSupportedFeatures, LeSetDataLength, LeSetPhy};
@@ -39,21 +39,15 @@ enum After {
 const CONNECTIONS_MAX: usize = 1;
 const L2CAP_CHANNELS_MAX: usize = 2; // signal + att
 
-/// Navneprefiks. Hele navnet er `Nixie-XXXX`, der XXXX er de to siste bytene av BLE-adressen,
-/// så flere klokker kan skilles fra hverandre. Nettsida filtrerer på prefikset.
-pub const DEVICE_NAME: &str = "Nixie";
+static NAME: static_cell::StaticCell<[u8; name::ADV_MAX]> = static_cell::StaticCell::new();
 
-static NAME: static_cell::StaticCell<[u8; 10]> = static_cell::StaticCell::new();
-
-/// Lager `Nixie-XXXX` fra adressen (lagret little-endian, så a[1] a[0] er de siste bytene).
+/// BLE-navnet: `Nixie <navn>` med navnet fra appen, ellers `Nixie-XXXX` (de to siste bytene av
+/// adressen), så flere klokker kan skilles fra hverandre. Nettsida filtrerer på prefikset `Nixie`.
 fn device_name(a: &[u8; 6]) -> &'static str {
-    const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let buf = NAME.init(*b"Nixie-0000");
-    for (i, b) in [a[1], a[0]].iter().enumerate() {
-        buf[6 + 2 * i] = HEX[(b >> 4) as usize];
-        buf[7 + 2 * i] = HEX[(b & 0xF) as usize];
-    }
-    core::str::from_utf8(buf).unwrap_or(DEVICE_NAME)
+    let (n, len) = state::get(&state::NAME);
+    let buf = NAME.init([0; name::ADV_MAX]);
+    let l = name::advertised(&n[..len], a, buf);
+    core::str::from_utf8(&buf[..l]).unwrap_or("Nixie")
 }
 
 /// Klienten har skrevet tiden selv på denne tilkoblingen, så CTS-klienten trengs ikke.
@@ -87,6 +81,9 @@ struct NixieService {
     /// Manuell styring av rørene (se `protocol::manual`)
     #[characteristic(uuid = "8f1e0007-5a2b-4c3d-9e4f-6a7b8c9d0e1f", write)]
     display: [u8; manual::LEN],
+    /// Navnet på klokka (se `protocol::name`). Skriving lagrer det og starter klokka på nytt.
+    #[characteristic(uuid = "8f1e0008-5a2b-4c3d-9e4f-6a7b8c9d0e1f", read, write)]
+    name: [u8; name::MAX_LEN],
 }
 
 #[allow(dead_code)]
@@ -100,6 +97,7 @@ const fn uuid_check() {
             && uuid::CONTROL.len() == 36
             && uuid::DFU_CTRL.len() == 36
             && uuid::DFU_DATA.len() == 36
+            && uuid::NAME.len() == 36
     );
 }
 
@@ -179,6 +177,7 @@ where
 fn refresh_values(server: &Server<'_>) {
     let _ = server.set(&server.nixie.status, &state::get(&state::STATUS).encode());
     let _ = server.set(&server.nixie.settings, &state::get(&state::SETTINGS).encode());
+    let _ = server.set(&server.nixie.name, &state::get(&state::NAME).0);
     if let Some(now) = state::get(&state::NOW) {
         let _ = server.set(&server.cts.current_time, &to_cts(&now, 0));
     }
@@ -219,6 +218,7 @@ async fn gatt_events<P: PacketPool>(server: &Server<'_>, conn: &GattConnection<'
     let dfu_ctrl = server.nixie.dfu_ctrl;
     let dfu_data = server.nixie.dfu_data;
     let display = server.nixie.display;
+    let name_ch = server.nixie.name;
     // Sendt feilkvittering for skriving uten svar; senere biter ignoreres til offset stemmer igjen.
     let mut dfu_nak = false;
     loop {
@@ -243,6 +243,8 @@ async fn gatt_events<P: PacketPool>(server: &Server<'_>, conn: &GattConnection<'
                             let _ = server.set(&status, &state::get(&state::STATUS).encode());
                         } else if ev.handle() == settings.handle {
                             let _ = server.set(&settings, &state::get(&state::SETTINGS).encode());
+                        } else if ev.handle() == name_ch.handle {
+                            let _ = server.set(&name_ch, &state::get(&state::NAME).0);
                         }
                         ev.accept()
                     }
@@ -372,6 +374,16 @@ async fn gatt_events<P: PacketPool>(server: &Server<'_>, conn: &GattConnection<'
                                 Some(f) => {
                                     defmt::info!("[gatt] manuell visning: {}", f);
                                     state::set(&state::MANUAL, f);
+                                    ev.accept()
+                                }
+                                None => ev.reject(AttErrorCode::VALUE_NOT_ALLOWED),
+                            }
+                        } else if ev.handle() == name_ch.handle {
+                            match ev.with_data(|off, d| if off == 0 { name::parse(d) } else { None }) {
+                                Some((n, len)) => {
+                                    defmt::info!("[gatt] nytt navn: {=[u8]:a}", &n[..len]);
+                                    state::set(&state::NAME, (n, len));
+                                    state::NEW_NAME.signal((n, len));
                                     ev.accept()
                                 }
                                 None => ev.reject(AttErrorCode::VALUE_NOT_ALLOWED),
