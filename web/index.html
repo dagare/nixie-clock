@@ -216,7 +216,8 @@
 
   <div id="boardBanner" class="banner ok only2017">
     <strong>2017 board</strong> – the old clock with a XIAO ESP32-C6 in place of the NodeMCU. It runs on
-    12 V without USB PD, and the 170 V is set with the trimmer RV1, so those settings are hidden here.
+    12 V without USB PD, and the 170 V is set with the trimmer RV1, so the USB PD details, the PWM
+    frequency and the 170 V target are hidden here.
   </div>
 
   <div class="tubes" aria-label="The clock shows">
@@ -258,18 +259,20 @@
       Sunday in March and ends on the last Sunday in October, so you do not need to set the clock twice a year.</div>
   </section>
 
-  <section class="panel nrf-only">
+  <section class="panel">
     <h2>Power input</h2>
     <div id="inputBanner" class="banner" hidden></div>
     <div class="stats" style="margin-top:12px">
       <div class="stat"><div class="label">Measured input</div><div class="value" id="vbus">–</div><div class="sub" id="vbusSub">VBUS (ADC)</div></div>
-      <div class="stat"><div class="label">USB PD contract</div><div class="value" id="pd">–</div><div class="sub" id="pdSub">–</div></div>
+      <div class="stat nrf-only"><div class="label">USB PD contract</div><div class="value" id="pd">–</div><div class="sub" id="pdSub">–</div></div>
       <div class="stat"><div class="label">High voltage 170 V</div><div class="value" id="hv">–</div><div class="sub" id="hvSub">Needs at least 12 V</div></div>
-      <div class="stat"><div class="label">Consumption (estimate)</div><div class="value" id="power">–</div><div class="sub" id="powerSub">Calculated, not measured</div></div>
+      <div class="stat nrf-only"><div class="label">Consumption (estimate)</div><div class="value" id="power">–</div><div class="sub" id="powerSub">Calculated, not measured</div></div>
     </div>
+    <div class="nrf-only">
     <div class="muted" style="margin-top:14px">The charger offers:</div>
     <div class="pdos" id="pdos"></div>
     <div class="muted" style="margin-top:10px" id="proto"></div>
+    </div>
   </section>
 
   <section class="panel">
@@ -606,7 +609,8 @@ function renderStatus(s) {
   document.body.classList.toggle("board2017", old);
   acpRunning = !!(s.flags & ST.ACP_RUNNING);
   $("acpNow").textContent = acpRunning ? "Stop" : "Start (5 min)";
-  $("vbus").textContent = (s.vbusMv / 1000).toFixed(2) + " V";
+  $("vbus").textContent = old && !s.vbusMv ? "–" : (s.vbusMv / 1000).toFixed(2) + " V";
+  $("vbusSub").textContent = old ? (s.vbusMv ? "12 V input (divider on D1)" : "Not measured (no divider on D1)") : "VBUS (ADC)";
   const pdOn = s.flags & ST.PD_ACTIVE;
   $("pd").textContent = pdOn ? (s.pdMv / 1000).toFixed(0) + " V" : "None";
   $("pdSub").textContent = pdOn ? `max ${(s.pdMaxMa / 1000).toFixed(2)} A` : protocolName(s.protocol) || "Not negotiated";
@@ -637,7 +641,12 @@ function renderStatus(s) {
 
   const b = $("inputBanner");
   b.hidden = false;
-  if (s.flags & ST.SOURCE_TOO_WEAK) {
+  if (old) {
+    const v = (s.vbusMv / 1000).toFixed(1);
+    b.className = !s.vbusMv ? "banner" : (s.flags & ST.INPUT_OK) ? "banner ok" : "banner warn";
+    b.textContent = !s.vbusMv ? "The input voltage is not measured on this clock."
+      : (s.flags & ST.INPUT_OK) ? `Input OK: ${v} V.` : `The input is only ${v} V. The 170 V supply needs about 12 V.`;
+  } else if (s.flags & ST.SOURCE_TOO_WEAK) {
     b.className = "banner bad";
     b.textContent = "The charger does not offer 12 V or more. Use a USB-C PD charger with 12, 15 or 20 V (typically 30 W or more).";
   } else if (!(s.flags & ST.INPUT_OK)) {
@@ -1255,7 +1264,7 @@ async function uploadFirmware(fw, label, extra = "") {
 function startDemo() {
   settings = { brightness: 80, flags: SF.H24 | SF.ACP_NIGHT | SF.LEADING_ZERO | SF.NIGHT | SF.EU_DST, nightStart: 1380, nightEnd: 390, nightBrightness: 10, acpInterval: 15, hvTarget: 160, tzQ: 4, dateInterval: 10, pwmHz: 1000, len: 14 };
   renderSettings(settings);
-  renderStatus({ vbusMv: 14960, pdMv: 15000, pdMaxMa: 2000, pdoMask: 1 | 2 | 8 | 16, flags: ST.HV_ON | ST.INPUT_OK | ST.PD_ACTIVE | ST.RTC_VALID | (DEMO_2017 ? ST.BOARD_2017 : 0), protocol: 1 | 2 | 8, brightness: 80, fw: DEMO_2017 ? "2.1" : "1.7", hvDv: 1698 });
+  renderStatus({ vbusMv: DEMO_2017 ? 12080 : 14960, pdMv: 15000, pdMaxMa: 2000, pdoMask: 1 | 2 | 8 | 16, flags: ST.HV_ON | ST.INPUT_OK | ST.PD_ACTIVE | ST.RTC_VALID | (DEMO_2017 ? ST.BOARD_2017 : 0), protocol: 1 | 2 | 8, brightness: 80, fw: DEMO_2017 ? "2.1" : "1.7", hvDv: 1698 });
   $("syncBtn").disabled = false; $("dfuBtn").disabled = false; $("acpNow").disabled = false; $("connect").textContent = "Disconnect";
   $("bleDfuBtn").disabled = !$("fwFile").files.length;
   setNameUi("Living room", true);
