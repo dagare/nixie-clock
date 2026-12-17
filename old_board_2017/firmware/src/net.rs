@@ -43,8 +43,32 @@ pub struct Status {
 
 pub fn new_wifi(modem: Modem<'static>, sysloop: EspSystemEventLoop, nvs: EspDefaultNvsPartition) -> anyhow::Result<Wifi> {
     let esp = EspWifi::new(modem, sysloop.clone(), Some(nvs))?;
+    offer_own_dns(esp_idf_svc::handle::RawHandle::handle(esp.ap_netif()));
     let wifi = BlockingWifi::wrap(esp, sysloop)?;
     Ok(Arc::new(Mutex::new(wifi)))
+}
+
+/// The clock's own network hands out the clock itself as DNS server (ESP-IDF's default is
+/// 8.8.8.8, which a phone on this network cannot reach), so every name lands on the clock and the
+/// phone shows its captive-portal sign-in page.
+fn offer_own_dns(netif: *mut esp_idf_svc::sys::esp_netif_t) {
+    use esp_idf_svc::sys::*;
+    unsafe {
+        esp_netif_dhcps_stop(netif);
+        let mut dns: esp_netif_dns_info_t = core::mem::zeroed();
+        dns.ip.u_addr.ip4.addr = u32::from_le_bytes([192, 168, 71, 1]);
+        dns.ip.type_ = ESP_IPADDR_TYPE_V4 as _;
+        esp_netif_set_dns_info(netif, esp_netif_dns_type_t_ESP_NETIF_DNS_MAIN, &mut dns);
+        let mut offer: u8 = 1; // OFFER_DNS
+        esp_netif_dhcps_option(
+            netif,
+            esp_netif_dhcp_option_mode_t_ESP_NETIF_OP_SET,
+            esp_netif_dhcp_option_id_t_ESP_NETIF_DOMAIN_NAME_SERVER,
+            &mut offer as *mut u8 as *mut _,
+            1,
+        );
+        esp_netif_dhcps_start(netif);
+    }
 }
 
 /// "Nixie-" and the last two bytes of the chip's access-point MAC (from eFuse, so it is known
@@ -220,6 +244,7 @@ pub fn dns_server(app: Arc<Mutex<App>>) {
     loop {
         let Ok((n, peer)) = sock.recv_from(&mut buf) else { continue };
         let ip = app.lock().unwrap().status.ap_ip.unwrap_or(Ipv4Addr::new(192, 168, 71, 1));
+        log::debug!("dns: query from {peer}");
         if let Some(reply) = dns_reply(&buf[..n], ip) {
             let _ = sock.send_to(&reply, peer);
         }

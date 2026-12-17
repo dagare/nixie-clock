@@ -75,6 +75,7 @@ pub fn start(app: Arc<Mutex<App>>, wifi: Wifi) -> anyhow::Result<EspHttpServer<'
     })?;
 
     server.fn_handler("/", Method::Get, |req| -> anyhow::Result<()> {
+        log::debug!("http: GET / (Host {:?})", req.header("Host"));
         let mut resp = req.into_response(
             200,
             None,
@@ -247,6 +248,7 @@ pub fn start(app: Arc<Mutex<App>>, wifi: Wifi) -> anyhow::Result<EspHttpServer<'
     let a = app.clone();
     server.fn_handler("/*", Method::Get, move |req| -> anyhow::Result<()> {
         let host = req.header("Host").unwrap_or("").to_ascii_lowercase();
+        log::debug!("http: GET {} (Host {host:?})", req.uri());
         let (ap_ip, hostname) = {
             let a = a.lock().unwrap();
             (a.status.ap_ip, a.settings.hostname.clone())
