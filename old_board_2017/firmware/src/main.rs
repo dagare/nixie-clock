@@ -330,7 +330,7 @@ fn tubes(
             app.lock().unwrap().status.temp = t;
         }
 
-        let (out, reverse) = {
+        let (out, reverse, invert) = {
             let mut a = app.lock().unwrap();
             let s = a.settings.clone();
             let (out, done) = view.compose(&s, a.show.as_ref());
@@ -339,8 +339,11 @@ fn tubes(
             }
             a.frame = out.frame;
             a.level = out.level;
-            (out, s.reverse_tubes)
+            (out, s.reverse_tubes, s.invert_signals)
         };
+        if chain.set_inverted(invert)? {
+            last_bits = u64::MAX; // write again with the new levels
+        }
 
         let bits = if out.level == 0 { 0 } else { display::bits(&out.frame, reverse) };
         if out.level >= 10 || bits == 0 {

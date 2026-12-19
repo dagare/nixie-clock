@@ -19,6 +19,7 @@ ESP32-C6 and a 74HCT04 in the old NodeMCU sockets.
 - **The page** works in Safari and can be added to the home screen. It shows the tubes live and has
   all settings: 12/24 h, leading zero, brightness, dots (blink/on/off), slot-machine change of
   minute, date every n minutes, hourly cathode care, night mode (dimmed or off), reversed tube order,
+  inverted or straight driver signals (one 74HCT04 on the way, or none),
   Wi-Fi, firmware update over the air, restart.
 - **Bluetooth LE** with the same protocol as the nRF52840 clock
   ([`docs/ble-protokoll.md`](../../docs/ble-protokoll.md)), advertised under the same name as the

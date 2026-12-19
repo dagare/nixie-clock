@@ -89,12 +89,24 @@ pub fn bits(frame: &Frame, reverse: bool) -> u64 {
     b
 }
 
-/// The three lines to the drivers. All three are inverted by the 74HCT04, so the idle level of
-/// our clock and latch pins is high (low at the drivers) and the data goes out inverted.
+/// The three lines to the drivers. Normally all three are inverted by one 74HCT04 (on the perfboard
+/// or in the U13 place), so the idle level of our clock and latch pins is high (low at the drivers)
+/// and the data goes out inverted. `inverted = false` is for a board where they arrive unchanged.
 pub struct Chain<'d> {
     ser: PinDriver<'d, Output>,
     srck: PinDriver<'d, Output>,
     rck: PinDriver<'d, Output>,
+    inverted: bool,
+}
+
+/// Sets a pin so the driver sees `on`.
+fn drive(pin: &mut PinDriver<'_, Output>, on: bool, inverted: bool) -> anyhow::Result<()> {
+    if on != inverted {
+        pin.set_high()?;
+    } else {
+        pin.set_low()?;
+    }
+    Ok(())
 }
 
 impl<'d> Chain<'d> {
@@ -106,27 +118,34 @@ impl<'d> Chain<'d> {
         ser.set_high()?;
         srck.set_high()?;
         rck.set_high()?;
-        Ok(Self { ser, srck, rck })
+        Ok(Self { ser, srck, rck, inverted: true })
+    }
+
+    /// Whether the signals pass one inverter on the way to the drivers. Returns true if it changed.
+    pub fn set_inverted(&mut self, inverted: bool) -> anyhow::Result<bool> {
+        if inverted == self.inverted {
+            return Ok(false);
+        }
+        self.inverted = inverted;
+        drive(&mut self.srck, false, inverted)?;
+        drive(&mut self.rck, false, inverted)?;
+        Ok(true)
     }
 
     /// Shifts the 56 bits out, last driver's last drain first, and latches them.
     pub fn write(&mut self, bits: u64) -> anyhow::Result<()> {
         for i in (0..56).rev() {
-            // Inverted: a 1 for the driver is a low pin here.
-            if bits & (1 << i) != 0 {
-                self.ser.set_low()?;
-            } else {
-                self.ser.set_high()?;
-            }
+            let inv = self.inverted;
+            drive(&mut self.ser, bits & (1 << i) != 0, inv)?;
             Ets::delay_us(1);
-            self.srck.set_low()?; // rising edge at the driver: shift
+            drive(&mut self.srck, true, inv)?; // rising edge at the driver: shift
             Ets::delay_us(1);
-            self.srck.set_high()?;
+            drive(&mut self.srck, false, inv)?;
         }
         Ets::delay_us(1);
-        self.rck.set_low()?; // rising edge at the driver: latch
+        drive(&mut self.rck, true, self.inverted)?; // rising edge at the driver: latch
         Ets::delay_us(1);
-        self.rck.set_high()?;
+        drive(&mut self.rck, false, self.inverted)?;
         Ok(())
     }
 }

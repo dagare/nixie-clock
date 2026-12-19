@@ -42,6 +42,9 @@ pub struct Settings {
     pub transition: Transition,
     /// Swap the tube order, should NX4 turn out to be the leftmost.
     pub reverse_tubes: bool,
+    /// The driver signals pass one inverter (74HCT04 on the perfboard or in the U13 place). Off for
+    /// a board where they reach the drivers unchanged.
+    pub invert_signals: bool,
     pub wifi_ssid: String,
     pub wifi_pass: String,
     /// Keep the clock's own network on even when it is on the home network.
@@ -87,6 +90,7 @@ impl Default for Settings {
             cathode_care: true,
             transition: Transition::Slot,
             reverse_tubes: false,
+            invert_signals: true,
             wifi_ssid: String::new(),
             wifi_pass: String::new(),
             ap_always: false,

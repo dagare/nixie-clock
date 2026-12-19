@@ -952,7 +952,7 @@ dependencies = [
 
 [[package]]
 name = "nixie-2017"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "anyhow",
  "embuild",

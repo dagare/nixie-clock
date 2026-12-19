@@ -164,6 +164,12 @@ XIAO pins used by the firmware:
 
 SER, RCK and SRCK arrive inverted at the drivers.
 
+**A clock that keeps its glued-on U13 replacement:** leave out the 74HCT04 and the 100 nF on the
+perfboard and wire XIAO D8, D9 and D10 straight to NodeMCU D6, D7 and D8 (where the dashed wires end).
+On the second clock that chip does not invert, so turn off *Inverted driver signals* (Display, on the
+clock's own page, firmware 2.2.2 and later). With it on, every digit lights except the one that
+should. The setting is stored on the XIAO and survives updates.
+
 ## Still to find out
 
 * How G and SRCLR are tied. (U13's outputs are measured: pin 12 (D8) SRCK, pin 10 (D7) RCK,

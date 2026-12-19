@@ -1,6 +1,6 @@
 [package]
 name = "nixie-2017"
-version = "2.2.1"
+version = "2.2.2"
 edition = "2021"
 resolver = "2"
 license = "MIT"
