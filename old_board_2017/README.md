@@ -88,6 +88,14 @@ With 3.0 kΩ + 1 kΩ the range is about 148–197 V and 170 V sits near the midd
 With 3.3 kΩ it is 138–180 V and 170 V needs RV1 ≈ 0.18 kΩ. Set RV1 to its highest resistance before
 the first power-up, so the output starts low.
 
+![The 170 V and 12 V sense dividers](images/sense-dividers.png)
+
+Source: [`diagrams/sense-dividers.py`](diagrams/sense-dividers.py) (needs `schemdraw`).
+
+![The same as through-hole parts with colour bands](images/sense-parts.png)
+
+Source: [`diagrams/sense-parts.py`](diagrams/sense-parts.py) (needs `matplotlib`).
+
 The values in the schematic that are known: 300 Ω, 680 pF, 0.1 µF, 220 µH (L1), IRFD220, MC34063, D2 (1N914)
 and C4 (220 µF). R15 (1 kΩ) is probably the pull-down. R13 and R14 (two 1.2 Ω stacked on each) are drawn as the
 current sense in series with L1, the usual MC34063 layout; pin 7 measures the drop across them.
@@ -129,13 +137,17 @@ Source: [`diagrams/perfboard.py`](diagrams/perfboard.py) (needs `matplotlib`). T
 is drawn as the main board's back looks with the D0/A0 end up, so it matches the sockets.
 
 Placement: the XIAO turned 180° (USB-C down) from 3A to 9G, the 74HCT04 from 4I to 7O with the
-notch down (pin 14 in 4O, next to VIN), the 1N5819 lying in column 3 (band in 3I, anode in 3M) and
-the 100 nF ceramic in 2N–2O. Instead of the 1N5819 any Schottky works, e.g. an SS16 (SMA) soldered
-on the solder side across 3I–3K (band at 3I) with 3K–3M bridged; a silicon diode such as MUR140 also
-works but gives the XIAO about 0.4 V less. Not a 1N914 (too weak) or a low-voltage zener (it would
+notch down (pin 14 in 4O, next to VIN), an SS16 Schottky (SMA) on the solder side across 3H–3J (band
+in 3H, next to XIAO 5V in 3G; anode in 3J) and the 100 nF ceramic in 2N–2O. A 1N5819 or another Schottky works too; a
+silicon diode such as MUR140 also works but gives the XIAO about 0.4 V less. Not a 1N914 (too weak) or a low-voltage zener (it would
 conduct backwards from USB). XIAO D6, D5, D4 and D2 sit right next to NodeMCU D0, D1, D2 and D4, so
-those are solder bridges. The 3V3 wire crosses SER, RCK and SRCK; use insulated wire. XIAO pins used
-by the firmware:
+those are solder bridges. Most wires run on the component side: each end goes down through the free
+hole just inside the pin it belongs to and is bridged to the pin on the solder side; SER (8K–4B), RCK
+(4C–8M) and SRCK (6O–4D) run under the XIAO this way. On the solder side run 3V3, the 74HCT04's GND, the
+170 V sense (1A to 8G, bridged to D0 in 9G) and the 12 V sense (1B to 8F, bridged to D1 in 9F);
+3V3 and the sense wires cross each other, so use insulated wire. The
+main board's empty RSV socket pin 1B carries the 12 V sense.
+XIAO pins used by the firmware:
 
 | Signal | XIAO pin | GPIO |
 |---|---|---|
@@ -145,7 +157,7 @@ by the firmware:
 | RTC SDA (NodeMCU D2) | D4 | 22 |
 | 3.3 V for the RTC and the buttons (NodeMCU 3V3 on the right, next to D4) | 3V3 | |
 | 170 V sense: 2 MΩ from R12 (170 V end) and 22 kΩ ∥ 100 nF to GND (C14 −), midpoint to the empty A0 socket pin | D0 | 0 |
-| 12 V input sense: 82 kΩ from 12 V and 8.2 kΩ ∥ 100 nF to GND, midpoint to XIAO D1 (9F) | D1 | 1 |
+| 12 V input sense: 82 kΩ from 12 V and 8.2 kΩ ∥ 100 nF to GND on the main board, midpoint to the empty RSV socket pin (1B) | D1 | 1 |
 | SER, through 74HCT04 gate 5→6 (NodeMCU D6) | D8 | 19 |
 | RCK, through gate 3→4 (NodeMCU D7) | D9 | 20 |
 | SRCK, through gate 1→2 (NodeMCU D8) | D10 | 18 |

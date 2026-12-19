@@ -30,8 +30,8 @@ ESP32-C6 and a 74HCT04 in the old NodeMCU sockets.
 
   | Works | Does not apply on this board |
   |---|---|
-  | Setting the time (also automatically on connect) | Input voltage, USB PD (shown as 0 V) |
-  | Brightness, night mode and night brightness, 12/24 h, leading zero, blinking point | 170 V target and readback (fixed by RV1) |
+  | Setting the time (also automatically on connect), measured 12 V input and 170 V | |
+  | Brightness, night mode and night brightness, 12/24 h, leading zero, blinking point | USB PD (shown as 0 V), 170 V target (set by RV1) |
   | Time zone with EU summer time, date display | PWM frequency (read back as 100 Hz: the 10 ms dimming) |
   | Manual display, "show date", digit run (the ACP buttons start the 12 s tube test) | Firmware update over BLE (use the Wi-Fi page) |
   | The clock's name | |

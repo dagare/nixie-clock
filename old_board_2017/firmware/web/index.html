@@ -247,6 +247,8 @@ function drawState(s) {
     : `<span class="chip">Wi-Fi <b class="${settings.wifi_ssid ? "warn" : ""}">${settings.wifi_ssid ? "not connected" : "not set up"}</b></span>`);
   chips.push(`<span class="chip">NTP <b class="${st.ntp_last ? "ok" : "warn"}">${st.ntp_last ? ago(s.epoch - st.ntp_last) : "never"}</b></span>`);
   chips.push(`<span class="chip">RTC <b class="${st.rtc_ok ? "ok" : "warn"}">${st.rtc_ok ? "ok" : "had lost the time"}</b></span>`);
+  if (st.hv_dv) chips.push(`<span class="chip">170 V <b>${(st.hv_dv / 10).toFixed(1)} V</b></span>`);
+  if (st.vin_mv) chips.push(`<span class="chip">Input <b>${(st.vin_mv / 1000).toFixed(2)} V</b></span>`);
   if (st.temp !== null && st.temp !== undefined) chips.push(`<span class="chip">Inside <b>${st.temp.toFixed(1)} °C</b></span>`);
   $("#chips").innerHTML = chips.join("");
   $("#homeState").textContent = st.sta_connected ? `Connected, ${st.sta_ip}` : (settings.wifi_ssid ? `Trying ${settings.wifi_ssid}…` : "Not set up");
