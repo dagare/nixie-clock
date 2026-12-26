@@ -470,6 +470,71 @@ fn build_sdc<'d, const N: usize>(
         .build(p, rng, mpsl, mem)
 }
 
+/// Knappene HOUR (P1.10, pad 2) og MIN (P0.29, pad 8) på E73-modulen, mot GND (intern pull-up).
+/// Kort trykk: timen/minuttet ett steg fram (sekundene nullstilles). Holdt inne: fortsetter å
+/// telle, raskere etter hvert. Begge holdt i 3 s: rørtest (ACP-runde).
+#[embassy_executor::task]
+async fn button_task(hour: Input<'static>, min: Input<'static>) -> ! {
+    const POLL_MS: u64 = 20;
+    let mut down_ms = [0u32; 2];
+    let mut next_ms = [0u32; 2];
+    let mut both_ms = 0u32;
+    loop {
+        Timer::after_millis(POLL_MS).await;
+        let down = [hour.is_low(), min.is_low()];
+        if down[0] && down[1] {
+            both_ms += POLL_MS as u32;
+            if both_ms == 3000 {
+                info!("[knapp] begge holdt: rørtest");
+                state::ACP_REQUEST.signal(true);
+            }
+            // Ikke tell tiden når begge holdes.
+            down_ms = [u32::MAX / 2; 2];
+            continue;
+        }
+        both_ms = 0;
+        for i in 0..2 {
+            if !down[i] {
+                down_ms[i] = 0;
+                continue;
+            }
+            if down_ms[i] >= u32::MAX / 2 {
+                continue; // var del av et dobbelttrykk, vent til den slippes
+            }
+            down_ms[i] += POLL_MS as u32;
+            let t = down_ms[i];
+            // Første steg etter 40 ms (avprelling), så gjentak etter 600 ms: hvert 250 ms,
+            // og hvert 80 ms etter 3 s.
+            let fire = if t == 40 {
+                next_ms[i] = 600;
+                true
+            } else if t >= next_ms[i] && t > 40 {
+                next_ms[i] = t + if t >= 3000 { 80 } else { 250 };
+                true
+            } else {
+                false
+            };
+            if fire {
+                step_time(i == 0);
+            }
+        }
+    }
+}
+
+/// Stiller lokal tid ett steg fram (time eller minutt) og sender den til visningsoppgaven,
+/// som skriver den til RTC-en.
+fn step_time(hours: bool) {
+    let mut t = state::get(&state::NOW).unwrap_or(nixie_core::time::DateTime::new(2026, 1, 1, 0, 0, 0));
+    if hours {
+        t.hour = (t.hour + 1) % 24;
+    } else {
+        t.minute = (t.minute + 1) % 60;
+    }
+    t.second = 0;
+    state::set(&state::NOW, Some(t));
+    state::SET_TIME.signal(t);
+}
+
 #[embassy_executor::task]
 async fn watchdog_task(mut handle: WatchdogHandle) -> ! {
     // Bootloaderen starter watchdogen (5 s). Mates så lenge executoren lever.
@@ -546,6 +611,12 @@ async fn main(spawner: Spawner) {
     );
     // ALERT fra STUSB4500 (open drain, ekstern 10k pull-up)
     let pd_alert = Input::new(p.P0_24, Pull::None);
+
+    // Knappene (valgfrie): HOUR på P1.10 (pad 2), MIN på P0.29 (pad 8), til GND (pad 5),
+    // gjennom e73-breakout-kortet.
+    let hour_btn = Input::new(p.P1_10, Pull::Up);
+    let min_btn = Input::new(p.P0_29, Pull::Up);
+    spawner.spawn(unwrap!(button_task(hour_btn, min_btn)));
 
     spawner.spawn(unwrap!(display_task(tubes, I2cDevice::new(bus))));
     spawner.spawn(unwrap!(power_task(adc, I2cDevice::new(bus), hv_pwm, hv_en, pd_alert)));

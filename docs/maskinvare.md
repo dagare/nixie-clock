@@ -285,6 +285,49 @@ MHF1 connector (not MHF4), or a u.FL-to-SMA cable with an SMA antenna on the enc
 nRF52840 chip with a PCB antenna was considered and rejected; the work is in `git stash`. Avoid
 P0.09/P0.10 (NFC) and P0.18 (reset).
 
+**Buttons for hours and minutes (added after the board was made):** the PCB has no free GPIO on a
+header, so the buttons use castellated pads on the E73 edge that faces D3 and the USB-C connector:
+pad 2 (P1.10, HOUR), pad 5 (GND) and pad 8 (P0.29, MIN), reached through the e73-breakout board
+below; pads 3 (170V_FEEDBACK), 4 (HV_PWM) and 7 (VBUS_SENSE) in between are left alone. The firmware turns on the internal pull-ups and debounces, so no other parts
+are needed. A short press steps the hour or minute (seconds go to 0), holding keeps stepping and
+speeds up after 3 s, and holding both for 3 s runs the long cathode-cleaning (ACP) round. Other free
+edge pads: 1 (P1.11), 6 (P1.13), 9 (P0.31), 10 (P0.30), 15 (P0.05) and 17 (P1.09). Pads 11 and 13
+are the 32 kHz crystal and 41/43 are NFC.
+
+Two small boards in [`hardware/buttons`](../hardware/buttons), both routed on the top copper only
+(the bottom has nothing but the plated holes), made by
+[`gen_buttons.py`](../hardware/buttons/tools/gen_buttons.py) (Gerber zips in `production/`):
+
+* **e73-breakout** (16.5 × 15.3 mm, the logo and J4's pinout in silkscreen) sits on top of the module.
+  It stops short of the antenna end, so nothing covers the antenna.
+  Two 1.27 mm single-row headers are soldered pointing down, plastic under the board: J1 (1×10) on
+  pads 1–10 and J2 (1×8) on the outer pads 11, 13 … 25. The positions that must not get a pin have no hole
+  and an X in the silkscreen on both sides ("X = pull pin" on the back): pads 3, 4 and 7 on J1 (170V_FEEDBACK, HV_PWM,
+  VBUS_SENSE) and 11, 13, 23 and 25 on J2 (the 32 kHz crystal, 3V3 and DCCH). Pull those pins out of
+  the strips before soldering; the strip will not go in otherwise. Trim the pins so they just reach the clock board and solder each tip
+  to its pad and castellation. On top are J3 (1×3 2.54 mm, in the middle) for the buttons: 1 HOUR
+  (pad 2, P1.10), 2 GND (pad 5), 3 MIN (pad 8, P0.29). With GND in the middle a cable turned round
+  only swaps the two buttons; and J4 (2×4 2.54 mm) with the spare pins:
+  1 P1.11, 2 GND, 3 P1.13, 4 3V3, 5 P0.30, 6 P1.09, 7 P0.31, 8 P0.05. P0.31, P0.30 and P0.05 can
+  also be analog inputs (AIN7, AIN6, AIN3). Cut the solder tails of J3 and J4 flush under the board
+  and put Kapton tape on the module shield, so nothing touches it. 
+* **button-board** v1.0 (62 × 16.5 mm, logo between the switches, GND pour on the top): two Omron B3F-40xx through-hole switches (12 × 12 mm, terminals
+  12.5 × 5.0 mm apart) 24 mm apart, turned so the 12.5 mm pairs run across the board. The switch
+  holes are 1.2 × 3.2 mm plated slots (the peg holes are slotted too), so each switch can slide
+  ±1 mm along the row before it is soldered. The 1×3 header (same pin order, HOUR GND MIN, pin 1 at the
+  top) stands as a column on the back at the right end, between the MIN switch and the holes, with
+  the pin names beside it on both sides, and
+  there are four M3 holes, one in each corner, 55 mm apart left to right and 9.5 mm top to bottom.
+* **buttons-panel** (77.3 × 16.5 mm): both boards in one panel for ordering as a single design, the
+  breakout turned 90° beside the button board with a straight V-cut between them (the breakout's J4
+  edge, 0.9 mm from the nearest copper). The corners at the cut are rounded too, so the cut starts
+  in a small notch at each end. The cut line is in `buttons-panel-V-CUT.gbr` in the zip;
+  ask for V-scoring on that line when ordering.
+
+| Breakout, top | Button board, front | Button board, back |
+|---|---|---|
+| ![E73 breakout](../hardware/buttons/images/e73-breakout-top.png) | ![Button board front](../hardware/buttons/images/button-board-top.png) | ![Button board back](../hardware/buttons/images/button-board-bottom.png) |
+
 | Signal | Pin | Notes |
 |---|---|---|
 | HV_SCK | P0.13 | SPIM2 → CD40109B |
@@ -302,6 +345,8 @@ P0.09/P0.10 (NFC) and P0.18 (reset).
 | USB D+/D- | D+/D- (module pins 35/34) | Via USBLC6-2SC6 to the USB-C |
 | nRF VBUS | VBUS (module pin 32) | +5V from the 78L05 |
 | NRESET | P0.18 | SW1 to GND, and the SWD connector |
+| BTN_HOUR | P1.10 (module pad 2) | Optional button to GND, internal pull-up. Not on the PCB: reached through the e73-breakout board on the module's castellated pads |
+| BTN_MIN | P0.29 (module pad 8) | Optional button to GND, internal pull-up. Wired like BTN_HOUR; GND is pad 5 |
 | SWDIO/SWDCLK | – | J2: standard ARM Cortex Debug header 2×5 1.27 mm (as on Nordic's DKs), on the component side |
 | SWD 2.54 mm | – | J3: 1×5 2.54 mm for jumper wires from P20 on the nRF52 DK (PCA10040): 1 3V3 (VTG), 2 SWDIO, 3 SWDCLK, 4 NRESET, 5 GND. GND DETECT on the DK is connected to GND, and the board must have its own power. The pin names are in the silkscreen |
 

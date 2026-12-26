@@ -128,7 +128,7 @@ pub mod command {
     pub const SHOW_PI: u8 = 0xA3;
 }
 
-pub const FW_VERSION: (u8, u8) = (1, 10);
+pub const FW_VERSION: (u8, u8) = (1, 11);
 
 // ---------------------------------------------------------------------------
 // Settings (les/skriv), 14 byte (8, 10 og 12 byte fra eldre klienter godtas)

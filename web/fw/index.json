@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.11",
+    "file": "nixie-firmware-1.11.bin",
+    "size": 289488,
+    "crc32": "f1f0ba1c",
+    "date": "2026-12-26",
+    "notes": "Optional HOUR and MIN buttons to GND on the E73 module's pads 2 (P1.10) and 8 (P0.29), through the e73-breakout board: a press steps the hour or minute, holding keeps stepping and speeds up, holding both for 3 s runs the cathode cleaning. Not yet tested on the board."
+  },
+  {
     "version": "1.10",
     "file": "nixie-firmware-1.10.bin",
     "size": 288896,
