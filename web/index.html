@@ -898,16 +898,31 @@ async function connect() {
     const server = await device.gatt.connect();
     const cts = await server.getPrimaryService(CTS_SERVICE);
     const nixie = await server.getPrimaryService(NIXIE_SERVICE);
-    chars.cts = await cts.getCharacteristic(CTS_CHAR);
-    chars.status = await nixie.getCharacteristic(STATUS_CHAR);
-    chars.settings = await nixie.getCharacteristic(SETTINGS_CHAR);
-    try { chars.control = await nixie.getCharacteristic(CONTROL_CHAR); } catch (_) { chars.control = null; }
-    try {
-      chars.dfuCtrl = await nixie.getCharacteristic(DFU_CTRL_CHAR);
-      chars.dfuData = await nixie.getCharacteristic(DFU_DATA_CHAR);
-    } catch (_) { chars.dfuCtrl = chars.dfuData = null; }
-    try { chars.display = await nixie.getCharacteristic(DISPLAY_CHAR); } catch (_) { chars.display = null; }
-    try { chars.name = await nixie.getCharacteristic(NAME_CHAR); } catch (_) { chars.name = null; }
+    // Bluefy (iPhone) can resolve getCharacteristic() with undefined instead of the characteristic,
+    // so look the characteristics up from getCharacteristics() and fall back to getCharacteristic().
+    const lookup = async (service) => {
+      const m = new Map();
+      try { for (const c of await service.getCharacteristics()) if (c && c.uuid) m.set(c.uuid.toLowerCase(), c); } catch (_) {}
+      return async (uuid) => {
+        let c = m.get(uuid);
+        if (!c) { try { c = await service.getCharacteristic(uuid); } catch (_) { c = null; } }
+        return c || null;
+      };
+    };
+    const ctsChar = await lookup(cts), nixieChar = await lookup(nixie);
+    chars.cts = await ctsChar(CTS_CHAR);
+    chars.status = await nixieChar(STATUS_CHAR);
+    chars.settings = await nixieChar(SETTINGS_CHAR);
+    if (!chars.cts || !chars.status || !chars.settings) {
+      throw new Error("The clock's characteristics were not found (time " + !!chars.cts + ", status " + !!chars.status +
+        ", settings " + !!chars.settings + "). On iPhone: forget the clock under Settings → Bluetooth and try again.");
+    }
+    chars.control = await nixieChar(CONTROL_CHAR);
+    chars.dfuCtrl = await nixieChar(DFU_CTRL_CHAR);
+    chars.dfuData = await nixieChar(DFU_DATA_CHAR);
+    if (!chars.dfuCtrl || !chars.dfuData) chars.dfuCtrl = chars.dfuData = null;
+    chars.display = await nixieChar(DISPLAY_CHAR);
+    chars.name = await nixieChar(NAME_CHAR);
     if (chars.name) {
       try { setNameUi(decodeName(await chars.name.readValue()), true); } catch (_) { setNameUi("", true); }
     } else {
