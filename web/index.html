@@ -426,8 +426,8 @@
 <script>
 "use strict";
 // Protocol: see docs/ble-protokoll.md (same format as nixie-core/src/protocol.rs)
-const CTS_SERVICE = 0x1805;
-const CTS_CHAR = 0x2a2b;
+const CTS_SERVICE = "00001805-0000-1000-8000-00805f9b34fb"; // full UUIDs: Bluefy rejects short numbers
+const CTS_CHAR = "00002a2b-0000-1000-8000-00805f9b34fb";
 const NIXIE_SERVICE = "8f1e0001-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
 const STATUS_CHAR = "8f1e0002-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
 const SETTINGS_CHAR = "8f1e0003-5a2b-4c3d-9e4f-6a7b8c9d0e1f";
@@ -942,10 +942,11 @@ async function connect() {
     if (autoSync) await syncTime(`automatically on ${platform}`);
     else $("syncInfo").textContent = "Press “Sync time now” to set the clock from this device.";
   } catch (e) {
-    log("Connection failed: " + e.message);
+    const why = (e && (e.message || e.name)) || String(e);
+    log("Connection failed: " + why);
     $("conn").className = "pill bad"; $("conn").textContent = "Error";
     // Cancelling the Chrome device picker is not an error that needs explaining.
-    $("bigSub").textContent = e.name === "NotFoundError" ? "" : "Connection failed: " + e.message;
+    $("bigSub").textContent = e && e.name === "NotFoundError" ? "" : "Connection failed: " + why;
     if (chars.cts && chars.cts.service.device.gatt.connected) setOnline(true);
   }
 }
