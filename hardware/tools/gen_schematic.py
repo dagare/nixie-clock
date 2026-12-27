@@ -717,7 +717,11 @@ def mcu():
                 "P0.06": "RTC_INT", "P0.08": "LED_STATUS",
                 "P0.13": "HV_SCK_3V3", "P0.15": "HV_DIN_3V3", "P0.17": "HV_LE_3V3", "P0.18": "NRESET",
                 "P0.20": "HV_BL_3V3", "P0.22": "HV_EN", "P0.24": "PD_ALERT", "P0.26": "I2C_SDA", "P0.28": "HV_PWM",
-                "P0.07": "I2C_SCL"},
+                "P0.07": "I2C_SCL",
+                # v1.1: knappene og utvidelsesheaderen J5
+                "P1.10": "BTN_HOUR", "P0.29": "BTN_MIN",
+                "P1.11": "EXP_P1.11", "P1.13": "EXP_P1.13", "P0.31": "EXP_P0.31", "P0.30": "EXP_P0.30",
+                "P0.05": "EXP_P0.05", "P1.09": "EXP_P1.09"},
                fp="nixie:Ebyte_E73-2G4M08S1CX",
                bare=("VDD", "VDDH", "SWDIO", "SWDCLK", "D+", "D-", "P0.08", "P0.24"))
     # Forsyning og avkobling over modulen
@@ -788,6 +792,19 @@ def mcu():
     label("PD_ALERT", p[0] + 30.48, p[1])
     R("R17", "10k", p[0] + 20.32, p[1] - 3.81, "+3V3", "PD_ALERT", bare=("2",))
     junction(p[0] + 20.32, p[1])
+    # v1.1: knappene for time og minutt (samme som knappekortet i hardware/buttons kobles til J4),
+    # og en utvidelsesheader med de ledige GPIO-ene.
+    place("Connector_Generic:Conn_01x03", "J4", "Buttons (HOUR GND MIN)", 137.16, 180.34,
+          {"1": "BTN_HOUR", "2": "GND", "3": "BTN_MIN"},
+          fp="Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical", props_at=(139.7, 175.26))
+    for ref, val, net, x in (("SW2", "MIN", "BTN_MIN", 162.56), ("SW3", "HOUR", "BTN_HOUR", 180.34)):
+        place("Switch:SW_Push", ref, val, x, 182.88, {"1": net, "2": "GND"}, r=270,
+              fp="Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A", props_at=(x + 2.54, 181.61))
+    text("J4, SW2, SW3: knapper til GND, interne pull-ups i nRF-en.", 134.62, 196.85, 1.27)
+    place("Connector_Generic:Conn_02x05_Odd_Even", "J5", "Expansion 2x5 1.27mm", 170.18, 274.32,
+          {"1": "+3V3", "2": "GND", "3": "EXP_P1.11", "4": "EXP_P1.13", "5": "EXP_P0.31", "6": "EXP_P0.30",
+           "7": "EXP_P0.05", "8": "EXP_P1.09", "9": "+5V", "10": "GND"},
+          fp="Connector_PinHeader_1.27mm:PinHeader_2x05_P1.27mm_Vertical", props_at=(167.64, 264.16))
     notes(100, 300, "Reset: dobbelttrykk = USB DFU (dfu-util).",
           "Nettsida kan også starte DFU, eller oppdatere over BLE.",
           "nRF VBUS tåler maks 5,5 V: 5 V fra LDO-en U3.")
@@ -945,7 +962,7 @@ def main():
            [Sym("title_block"),
             [Sym("title"), "Nixie-klokke"],
             [Sym("date"), "2026-11-13"],
-            [Sym("rev"), "1.0"],
+            [Sym("rev"), "1.1"],
             [Sym("comment"), 1, "4 × IN-14, 6 × TPIC6B595, nRF52840, STUSB4500 (≥ 12 V), RV-3032"],
             [Sym("comment"), 2, "Generert av hardware/tools/gen_schematic.py – se docs/maskinvare.md"],
             [Sym("comment"), 3, "Verdier merket kandidat/verifiser må sjekkes mot datablad"]],

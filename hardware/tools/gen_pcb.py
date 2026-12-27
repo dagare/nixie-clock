@@ -401,10 +401,10 @@ def place():
             tx.SetMirrored(True)
         tx.SetTextSize(V(size, size)); tx.SetTextThickness(mm(size * 0.15))
         board.Add(tx)
-    silk("NIXIE-KLOKKE v1.0", MID, Y0 + 3, 1.5)
+    silk("NIXIE-KLOKKE v1.1", MID, Y0 + 3, 1.5)
     silk("github.com/dagare/nixie-clock", MID, Y0 + H - 2.5, 1.0)
     silk("! 170 V !", TUBE_X[2] + 17, Y0 + 15, 1.0, pcbnew.B_SilkS)
-    silk("NIXIE-KLOKKE v1.0", MID, Y0 + H - 2.5, 1.0, pcbnew.B_SilkS)
+    silk("NIXIE-KLOKKE v1.1", MID, Y0 + H - 2.5, 1.0, pcbnew.B_SilkS)
 
     add_edge_keepout(board)
     board.Save(PCB)

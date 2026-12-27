@@ -285,14 +285,20 @@ MHF1 connector (not MHF4), or a u.FL-to-SMA cable with an SMA antenna on the enc
 nRF52840 chip with a PCB antenna was considered and rejected; the work is in `git stash`. Avoid
 P0.09/P0.10 (NFC) and P0.18 (reset).
 
-**Buttons for hours and minutes (added after the board was made):** the PCB has no free GPIO on a
-header, so the buttons use castellated pads on the E73 edge that faces D3 and the USB-C connector:
-pad 2 (P1.10, HOUR), pad 5 (GND) and pad 8 (P0.29, MIN), reached through the e73-breakout board
-below; pads 3 (170V_FEEDBACK), 4 (HV_PWM) and 7 (VBUS_SENSE) in between are left alone. The firmware turns on the internal pull-ups and debounces, so no other parts
+**Buttons for hours and minutes:** BTN_HOUR is P1.10 (module pad 2) and BTN_MIN is P0.29 (pad 8),
+both switched to GND. Board v1.1 has them on the board: SW2 (MIN, between U11 and U12) and SW3
+(HOUR, between U13 and U14), the same TS-1187A as RESET, and J4 (1×3 2.54 mm next to C27: 1 HOUR,
+2 GND, 3 MIN, pin 1 at the top) for the external button board below. Board v1.0 has neither, so
+there the buttons use the castellated pads 2, 5 (GND) and 8 through the e73-breakout board below;
+pads 3 (170V_FEEDBACK), 4 (HV_PWM) and 7 (VBUS_SENSE) in between are left alone. The firmware turns on the internal pull-ups and debounces, so no other parts
 are needed. A short press steps the hour or minute (seconds go to 0), holding keeps stepping and
-speeds up after 3 s, and holding both for 3 s runs the long cathode-cleaning (ACP) round. Other free
-edge pads: 1 (P1.11), 6 (P1.13), 9 (P0.31), 10 (P0.30), 15 (P0.05) and 17 (P1.09). Pads 11 and 13
-are the 32 kHz crystal and 41/43 are NFC.
+speeds up after 3 s, and holding both for 3 s runs the long cathode-cleaning (ACP) round. The other free
+edge pads, 1 (P1.11), 6 (P1.13), 9 (P0.31), 10 (P0.30), 15 (P0.05) and 17 (P1.09), go to the
+expansion header J5 on v1.1 (on v1.0 to J4 on the e73-breakout). Pads 11 and 13 are the 32 kHz
+crystal and 41/43 are NFC.
+
+**Expansion header J5 (v1.1):** 2×5 1.27 mm to the right of the level shifter U9: 1 3V3, 2 GND,
+3 P1.11, 4 P1.13, 5 P0.31 (AIN7), 6 P0.30 (AIN6), 7 P0.05 (AIN3), 8 P1.09, 9 5V, 10 GND.
 
 Two small boards in [`hardware/buttons`](../hardware/buttons), both routed on the top copper only
 (the bottom has nothing but the plated holes), made by
@@ -345,8 +351,9 @@ Two small boards in [`hardware/buttons`](../hardware/buttons), both routed on th
 | USB D+/D- | D+/D- (module pins 35/34) | Via USBLC6-2SC6 to the USB-C |
 | nRF VBUS | VBUS (module pin 32) | +5V from the 78L05 |
 | NRESET | P0.18 | SW1 to GND, and the SWD connector |
-| BTN_HOUR | P1.10 (module pad 2) | Optional button to GND, internal pull-up. Not on the PCB: reached through the e73-breakout board on the module's castellated pads |
-| BTN_MIN | P0.29 (module pad 8) | Optional button to GND, internal pull-up. Wired like BTN_HOUR; GND is pad 5 |
+| BTN_HOUR | P1.10 (module pad 2) | Button to GND, internal pull-up: SW3 and J4 pin 1 on v1.1; on v1.0 through the e73-breakout board |
+| BTN_MIN | P0.29 (module pad 8) | Button to GND, internal pull-up: SW2 and J4 pin 3 on v1.1; on v1.0 through the e73-breakout board |
+| EXP_* | P1.11, P1.13, P0.31, P0.30, P0.05, P1.09 | J5 (v1.1): 2×5 1.27 mm expansion header with 3V3, 5V and GND |
 | SWDIO/SWDCLK | – | J2: standard ARM Cortex Debug header 2×5 1.27 mm (as on Nordic's DKs), on the component side |
 | SWD 2.54 mm | – | J3: 1×5 2.54 mm for jumper wires from P20 on the nRF52 DK (PCA10040): 1 3V3 (VTG), 2 SWDIO, 3 SWDCLK, 4 NRESET, 5 GND. GND DETECT on the DK is connected to GND, and the board must have its own power. The pin names are in the silkscreen |
 
@@ -385,7 +392,8 @@ Two small boards in [`hardware/buttons`](../hardware/buttons), both routed on th
   * **Below the tubes, from the left:** the 5 V LDO and the level shifter, which sits close to the
     nRF module. The signals between level shifter, drivers and nRF run on the inner layers.
 * **Through-hole parts** are soldered by hand: J1 (vertical USB-C), J3 (SWD 1×5 2.54 mm), J2 (SWD
-  header 2×5 1.27 mm, ARM pin order, for a standard 10-pin cable), C16 (1 µF 250 V film capacitor,
+  header 2×5 1.27 mm, ARM pin order, for a standard 10-pin cable), on v1.1 J4 (buttons, 1×3
+  2.54 mm) and J5 (expansion, 2×5 1.27 mm), C16 (1 µF 250 V film capacitor,
   18.5 × 7.4 mm) and C23 (supercapacitor) on the component side. The tubes are inserted from the
   bottom and soldered on the component side.
 * **Mirrored board:** `gen_pcb.py` places and routes the board with the tubes on top and everything
@@ -577,7 +585,7 @@ When everything is routed:
   NPTH separately).
 * `nixie-clock-bom-jlc.csv` and `nixie-clock-cpl-jlc.csv` for SMD assembly on the top.
   * **In the BOM and CPL:** all SMD parts and J1 (USB-C).
-  * **Left out:** the parts soldered by hand (J2, J3, C16 and C23), the tubes and the mounting holes.
+  * **Left out:** the parts soldered by hand (J2, J3, J4, J5, C16 and C23), the tubes and the mounting holes.
   * The "LCSC" column is filled in for all lines from `LCSC` in `jlc.py`. All ordinary capacitors and
     resistors are **basic parts** (32 of 45 lines, no extra fee), including the HV divider, the
     measurement divider, the anode resistors and R5. The only extended passive part is C17 (100 nF

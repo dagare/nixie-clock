@@ -27,7 +27,8 @@ OUT = os.path.join(HW, "production")
 GERBER = os.path.join(OUT, "gerber")
 
 # Hullmonterte deler som loddes for hånd (J1 monteres av JLCPCB; skjermpinnene loddes evt. etterpå)
-HANDLODD = {"J2", "J3", "C16", "C23"}   # SWD (1,27 og 2,54 mm), filmkondensator, superkondensator
+HANDLODD = {"J2", "J3", "J4", "J5", "C16", "C23"}   # SWD (1,27 og 2,54 mm), knapper og utvidelse (v1.1),
+                                                  # filmkondensator, superkondensator
 # LCSC-numre (kontrollert mot JLCPCB-lager 2026-11-13) der automatisk matching bommer eller delen
 # mangler på lager. Gjelder alle referanser på samme BOM-linje.
 LCSC = {
@@ -63,7 +64,9 @@ LCSC = {
     "R15": "C17593",     # 27 kΩ 1 % 0805
     "R25": "C17902",     # 10 kΩ 1 % 1206 (anode: R25, R28, R31, R34, i serie med 4k7)
     "R39": "C17936",     # 4,7 kΩ 1 % 1206 (anode: R39–R42)
-    "SW1": "C318884",    # TS-1187A-B-A-B, SMD-bryter 5,1 × 5,1 mm (reset)
+    "SW1": "C318884",    # TS-1187A-B-A-B, SMD-bryter 5,1 × 5,1 mm (reset, og SW2/SW3 for MIN/HOUR)
+    "SW2": "C318884",    # samme bryter, MIN (v1.1)
+    "SW3": "C318884",    # samme bryter, HOUR (v1.1)
     "D2": "C412437",     # US1M 1000 V, 75 ns (hurtigdiode for boosten)
     # Utvidede deler
     "C17": "C282822",    # 100 nF 250 V X7R 1206 (170 V)
